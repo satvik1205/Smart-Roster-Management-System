@@ -1,0 +1,97 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-paper font-sans text-ink;
+    min-height: 100vh;
+  }
+
+  ::selection {
+    @apply bg-teal text-paper;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-teal ring-offset-2 ring-offset-paper;
+  }
+}
+
+@layer components {
+  .eyebrow {
+    @apply font-mono text-[10px] font-medium uppercase tracking-[0.22em] text-ink-muted;
+  }
+
+  .panel {
+    @apply border border-line bg-paper-card shadow-panel;
+  }
+
+  .hairline-grid {
+    background-image:
+      linear-gradient(to right, rgba(20, 32, 30, 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(20, 32, 30, 0.055) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+
+  .btn {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 border px-4 py-2 font-mono text-[11px] font-medium uppercase tracking-[0.16em] transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn border-teal bg-teal text-paper hover:border-teal-deep hover:bg-teal-deep;
+  }
+
+  .btn-ghost {
+    @apply btn border-line bg-transparent text-ink hover:border-ink hover:bg-paper-deep;
+  }
+
+  .btn-danger {
+    @apply btn border-rust/40 bg-rust-soft text-rust hover:border-rust hover:bg-rust hover:text-paper;
+  }
+
+  .input {
+    @apply h-11 w-full border border-line bg-paper-card px-3 font-sans text-sm text-ink placeholder:text-ink-muted/60 focus:border-teal focus:ring-0;
+  }
+
+  .label {
+    @apply mb-1.5 block font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-ink-muted;
+  }
+
+  .table-head {
+    @apply border-b border-line bg-paper-deep/70 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-muted;
+  }
+
+  .table-row {
+    @apply border-b border-line/70 transition-colors hover:bg-teal-soft/35;
+  }
+
+  .status-dot {
+    @apply inline-block h-1.5 w-1.5 rounded-full;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 border border-line bg-paper px-2 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-muted;
+  }
+
+  .side-link {
+    @apply relative flex items-center justify-between px-5 py-3 font-mono text-[11px] font-medium uppercase tracking-[0.16em] text-paper/60 transition-colors hover:bg-white/5 hover:text-paper;
+  }
+
+  .side-link-active {
+    @apply bg-white/[0.06] text-paper;
+  }
+
+  .side-link-active::before {
+    content: '';
+    @apply absolute inset-y-0 left-0 w-0.5 bg-teal;
+  }
+}

@@ -1,0 +1,21 @@
+# Dependencies and build output
+frontend/node_modules/
+frontend/dist/
+backend/target/
+
+# Local configuration and secrets
+.env
+.env.local
+.env.*.local
+backend/.env
+
+# IDE and OS noise
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+mvn-test-phase1.log

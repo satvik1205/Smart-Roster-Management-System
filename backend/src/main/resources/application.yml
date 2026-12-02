@@ -1,0 +1,38 @@
+spring:
+  application:
+    name: smart-roster
+  datasource:
+    url: ${DATASOURCE_URL:${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/smart_roster}}
+    username: ${DATASOURCE_USERNAME:${SPRING_DATASOURCE_USERNAME:postgres}}
+    password: ${DATASOURCE_PASSWORD:${SPRING_DATASOURCE_PASSWORD:root}}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: ${SPRING_JPA_DDL_AUTO:update}
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: ${PORT:${SERVER_PORT:8080}}
+  shutdown: graceful
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef0123456789abcdef}
+    access-expiry-ms: ${JWT_ACCESS_EXPIRY:900000}
+    refresh-expiry-ms: ${JWT_REFRESH_EXPIRY:1209600000}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:${CORS_ALLOWED_ORIGINS:http://localhost:5173}}
+  rate-limit:
+    max-requests: ${RATE_LIMIT_MAX_REQUESTS:20}
+    window-seconds: ${RATE_LIMIT_WINDOW_SECONDS:60}
+
+logging:
+  level:
+    com.datastraw.roster: INFO

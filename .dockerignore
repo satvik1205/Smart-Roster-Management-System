@@ -1,0 +1,22 @@
+# Git and local configuration
+.git
+.gitignore
+.env
+.env.local
+.env.*.local
+backend/.env
+
+# Build output and dependencies
+backend/target
+frontend
+**/node_modules
+**/dist
+
+# Documentation and local noise
+*.md
+!README.md
+*.log
+.idea
+.vscode
+.DS_Store
+Thumbs.db
