@@ -1,0 +1,12 @@
+# Build context for the backend image is this directory (backend/).
+# Never exclude pom.xml or src/, or the Maven build cannot run.
+.git
+.gitignore
+.env
+.env.*
+target
+*.log
+.idea
+.vscode
+.DS_Store
+Thumbs.db

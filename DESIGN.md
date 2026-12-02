@@ -662,7 +662,7 @@ The application ships as two independently deployable pieces plus a managed data
 
 | Piece | Host | Build | Notes |
 | --- | --- | --- | --- |
-| API | Render (Docker) | Root `Dockerfile`: Maven build stage, Java 17 JRE runtime stage, non-root user | Render injects `PORT`; the entrypoint maps it to `server.port` |
+| API | Render (Docker) | `backend/Dockerfile` with build context `backend/`: Maven build stage, Java 17 JRE runtime stage, non-root user | Render injects `PORT`; the entrypoint maps it to `server.port` |
 | SPA | Vercel | Vite build from `frontend/`, `vercel.json` sets the SPA rewrite and security headers | `VITE_API_BASE_URL` is embedded at build time |
 | Database | Neon PostgreSQL | None; Hibernate `ddl-auto=update` on first boot | Use the pooled JDBC URL with `sslmode=require` |
 

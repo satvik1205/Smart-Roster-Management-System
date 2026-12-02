@@ -69,8 +69,9 @@ frontend/src/
   types/index.ts         API contract types
   vercel.json            Vite build, SPA rewrite and security headers
 
-Dockerfile              multi-stage Spring Boot image for Render
-.dockerignore           backend-only Docker build context
+backend/Dockerfile      multi-stage Spring Boot image; build context is backend/
+backend/.dockerignore   backend build-context excludes (never pom.xml or src/)
+.dockerignore           repo-root ignores; not applied to the backend context
 docker-compose.yml      local PostgreSQL 16 + backend
 .env.example            local, deployment and test environment template
 DEMO_SCRIPT.md          3-5 minute walkthrough
@@ -108,6 +109,10 @@ docker compose down -v
 - Deployment uses `DATASOURCE_URL`, `JWT_SECRET`, `CORS_ORIGINS` and
   `VITE_API_BASE_URL`; `application.yml` still accepts the `SPRING_DATASOURCE_*`,
   `CORS_ALLOWED_ORIGINS`, `SERVER_PORT` and `PORT` aliases.
+- The Render service uses **Root Directory `backend`**, **Dockerfile Path
+  `./Dockerfile`** and build context `.` (both relative to the root directory).
+  The Dockerfile COPY sources are `pom.xml` and `src`; do not change them to
+  `backend/...` or Render will fail with `"/backend/pom.xml": not found`.
 - Backend tests need PostgreSQL on `localhost:5432`. They use the `test` profile,
   `ddl-auto=create-drop`, the `smart_roster_test` database, and per-test rollback.
 - Test profile credentials default to `postgres` / `root`. Override with

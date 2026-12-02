@@ -26,7 +26,7 @@ services:
 
   backend:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile
     container_name: smart-roster-backend
     restart: unless-stopped

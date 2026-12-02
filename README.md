@@ -106,6 +106,8 @@ Request flow:
 │   │   ├── service/       Auth, master data, roster engine, views and edits
 │   │   └── web/           REST controllers, ApiException, GlobalExceptionHandler
 │   ├── src/test/java/     Unit tests and full-context integration tests
+│   ├── Dockerfile         Multi-stage Spring Boot image (build context is backend/)
+│   ├── .dockerignore      Backend build-context excludes (keeps pom.xml and src/)
 │   └── pom.xml
 ├── frontend/
 │   ├── src/api/           Fetch wrapper, token storage, refresh-once retry
@@ -116,8 +118,7 @@ Request flow:
 │   ├── src/pages/         All route screens
 │   ├── vercel.json        Vercel build, SPA rewrite, security headers
 │   └── vite.config.ts     Dev proxy /api -> localhost:8080
-├── Dockerfile             Multi-stage Spring Boot image (Render-compatible)
-├── .dockerignore          Keeps the backend image context small
+├── .dockerignore          Repo-root Docker ignores (not used by the backend context)
 ├── docker-compose.yml     PostgreSQL 16 + backend for local Docker
 ├── .env.example           Every environment variable, including deployment aliases
 ├── DEMO_SCRIPT.md         3-5 minute recorded walkthrough
@@ -201,10 +202,11 @@ default relative `VITE_API_BASE_URL=/api/v1` needs no CORS configuration locally
 
 ## Docker setup
 
-The root `Dockerfile` builds the Spring Boot jar with Maven and runs it as a
-non-root user on a Java 17 JRE. The `docker-compose.yml` starts PostgreSQL 16 and
-the backend together; the frontend continues to run with `npm run dev` or on
-Vercel.
+The `backend/Dockerfile` builds the Spring Boot jar with Maven and runs it as a
+non-root user on a Java 17 JRE. Its build context is the `backend/` directory, so the
+`COPY` sources are `pom.xml` and `src` rather than `backend/pom.xml`. The
+`docker-compose.yml` starts PostgreSQL 16 and the backend together; the frontend
+continues to run with `npm run dev` or on Vercel.
 
 ```bash
 # Build and start PostgreSQL + the API
@@ -226,10 +228,10 @@ internal database hostname (`postgres`), so it does not use the host-side
 `POSTGRES_PASSWORD`, `JWT_SECRET` and `CORS_ORIGINS` from `.env`, with working
 defaults when `.env` is absent. `SPRING_PROFILES_ACTIVE=dev` seeds the demo data.
 
-To build the image directly:
+To build the image directly (the context must be `backend/`):
 
 ```bash
-docker build -t smart-roster-backend .
+docker build -t smart-roster-backend ./backend
 docker run --rm -p 8080:8080 \
   -e PORT=8080 \
   -e SPRING_PROFILES_ACTIVE=dev \
@@ -310,10 +312,19 @@ Spring Boot API and **Vercel** for the SPA.
 2. In Render choose **New > Web Service** and connect the repository.
 3. Configure the service:
    - **Language / runtime:** Docker
-   - **Dockerfile path:** `./Dockerfile`
-   - **Docker context:** repository root (`./`)
+   - **Root Directory:** `backend`
+   - **Dockerfile Path:** `./Dockerfile` (relative to the Root Directory; leaving it
+     blank uses `Dockerfile` in that directory)
+   - **Docker Build Context Directory:** `.` under **Advanced** (relative to the Root
+     Directory, so the context is `backend/`; leaving it blank also defaults to the
+     Root Directory)
    - **Instance type:** free is enough for the demo
    - **Health check path:** leave empty (the API returns `401` without a token)
+
+   The Root Directory is what makes the context `backend/`. That is why
+   `backend/Dockerfile` uses `COPY pom.xml` and `COPY src` instead of
+   `COPY backend/pom.xml`: a Docker service on Render cannot read files above its
+   Root Directory, so `backend/pom.xml` does not exist inside this context.
 4. Add environment variables:
 
    | Key | Value |
@@ -752,10 +763,12 @@ disable preview deployments. Never use `*`.
 
 ## Submission checklist
 
-- [ ] Repository pushed to GitHub with this README, `.env.example`, `Dockerfile`,
-      `docker-compose.yml` and `frontend/vercel.json`.
+- [ ] Repository pushed to GitHub with this README, `.env.example`,
+      `backend/Dockerfile`, `backend/.dockerignore`, `docker-compose.yml` and
+      `frontend/vercel.json`.
 - [ ] Neon PostgreSQL project created and schema seeded.
-- [ ] Render backend deployed from `./Dockerfile` with all required env variables.
+- [ ] Render backend deployed from `backend/Dockerfile` with Root Directory
+      `backend` and all required env variables.
 - [ ] `GET /api/v1/auth/me` returns `401` without a token and login returns `200`.
 - [ ] Vercel frontend deployed with `VITE_API_BASE_URL` pointing at Render.
 - [ ] `CORS_ORIGINS` contains the exact Vercel origin and login works in the browser.
