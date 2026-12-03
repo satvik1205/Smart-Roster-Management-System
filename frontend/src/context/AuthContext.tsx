@@ -7,11 +7,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, ApiError, AUTH_EXPIRED_EVENT, clearTokens, getAccessToken, getRefreshToken, setTokens } from '../api/apiClient';
 import type { AuthResponse, User } from '../types';
 
 interface AuthContextValue {
   user: User | null;
+  isAuthenticated: boolean;
   loading: boolean;
   login: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
@@ -23,6 +25,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
 
   useEffect(() => {
     let active = true;
@@ -78,8 +81,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       clearTokens();
       setUser(null);
+      navigate('/login', { replace: true });
     }
-  }, []);
+  }, [navigate]);
 
   const refreshUser = useCallback(async () => {
     const current = await api.get<User>('/auth/me');
@@ -87,7 +91,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, login, logout, refreshUser }),
+    () => ({
+      user,
+      isAuthenticated: user !== null,
+      loading,
+      login,
+      logout,
+      refreshUser,
+    }),
     [user, loading, login, logout, refreshUser],
   );
 

@@ -2,6 +2,7 @@ const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/,
 const ACCESS_KEY = 'roster.accessToken';
 const REFRESH_KEY = 'roster.refreshToken';
 const SLOW_REQUEST_THRESHOLD_MS = 5000;
+const REQUEST_TIMEOUT_MS = 60000;
 export const AUTH_EXPIRED_EVENT = 'roster:auth-expired';
 export const SERVER_WAKE_EVENT = 'roster:server-wake';
 
@@ -34,6 +35,7 @@ function watchSlowRequest(): () => void {
   const timer = window.setTimeout(() => {
     elapsed = true;
     activeSlowRequests += 1;
+    console.info('Waking up server... the first request after idle can take up to a minute.');
     emitServerWake(true);
   }, SLOW_REQUEST_THRESHOLD_MS);
 
@@ -97,6 +99,28 @@ export function clearTokens(): void {
   localStorage.removeItem(REFRESH_KEY);
 }
 
+function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof DOMException && error.name === 'AbortError') ||
+    (error instanceof Error && error.name === 'AbortError')
+  );
+}
+
+/**
+ * Render's free tier can take up to a minute to wake a sleeping service, so
+ * requests are allowed 60 seconds before aborting. The UI separately shows a
+ * cold-start notice after five seconds.
+ */
+async function fetchWithTimeout(input: string, init: RequestInit = {}): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function performRefresh(): Promise<boolean> {
   const refreshToken = getRefreshToken();
   if (!refreshToken) {
@@ -104,7 +128,7 @@ async function performRefresh(): Promise<boolean> {
   }
   const stopSlowWatch = watchSlowRequest();
   try {
-    const response = await fetch(`${BASE_URL}/auth/refresh`, {
+    const response = await fetchWithTimeout(`${BASE_URL}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ refreshToken }),
@@ -163,9 +187,16 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   const stopSlowWatch = watchSlowRequest();
   let response: Response;
   try {
-    response = await fetch(`${BASE_URL}${path}`, { ...options, headers });
-  } catch {
+    response = await fetchWithTimeout(`${BASE_URL}${path}`, { ...options, headers });
+  } catch (error) {
     stopSlowWatch();
+    if (isAbortError(error)) {
+      throw new ApiError(
+        0,
+        'REQUEST_TIMEOUT',
+        'The roster service did not respond within 60 seconds. It may still be waking up; please try again.',
+      );
+    }
     throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the roster service. Check your connection.');
   }
   stopSlowWatch();

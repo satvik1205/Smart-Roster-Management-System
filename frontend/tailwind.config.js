@@ -1,35 +1,39 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
+  darkMode: 'class',
   theme: {
     extend: {
       colors: {
+        // Tokens resolve through CSS variables so every existing surface,
+        // table and card adapts to the `.dark` class without duplicating
+        // utility variants on hundreds of elements.
         ink: {
-          DEFAULT: '#14201e',
-          soft: '#2a3734',
-          muted: '#5c6a66',
+          DEFAULT: 'rgb(var(--ink) / <alpha-value>)',
+          soft: 'rgb(var(--ink-soft) / <alpha-value>)',
+          muted: 'rgb(var(--ink-muted) / <alpha-value>)',
         },
         paper: {
-          DEFAULT: '#f7f6f1',
-          deep: '#eeece4',
-          card: '#fffdf8',
+          DEFAULT: 'rgb(var(--paper) / <alpha-value>)',
+          deep: 'rgb(var(--paper-deep) / <alpha-value>)',
+          card: 'rgb(var(--paper-card) / <alpha-value>)',
         },
         line: {
-          DEFAULT: '#d9d6ca',
-          strong: '#b9b5a6',
+          DEFAULT: 'rgb(var(--line) / <alpha-value>)',
+          strong: 'rgb(var(--line-strong) / <alpha-value>)',
         },
         teal: {
-          DEFAULT: '#0f766e',
-          deep: '#0b5c56',
-          soft: '#d9efeb',
+          DEFAULT: 'rgb(var(--teal) / <alpha-value>)',
+          deep: 'rgb(var(--teal-deep) / <alpha-value>)',
+          soft: 'rgb(var(--teal-soft) / <alpha-value>)',
         },
         amber: {
-          DEFAULT: '#b45309',
-          soft: '#f6e6d2',
+          DEFAULT: 'rgb(var(--amber) / <alpha-value>)',
+          soft: 'rgb(var(--amber-soft) / <alpha-value>)',
         },
         rust: {
-          DEFAULT: '#a9442e',
-          soft: '#f4ded8',
+          DEFAULT: 'rgb(var(--rust) / <alpha-value>)',
+          soft: 'rgb(var(--rust-soft) / <alpha-value>)',
         },
       },
       fontFamily: {
