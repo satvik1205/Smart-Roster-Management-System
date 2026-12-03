@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
+import { useDebounce } from '../hooks/useDebounce';
 import { EmptyState, FieldError, LoadingBlock, Modal, Notice, PageHeader, StatusTag } from '../components/ui';
 import type { Employee, EmployeeInput, Pod } from '../types';
 import {
@@ -22,6 +23,7 @@ export function EmployeesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [query, setQuery] = useState('');
+  const debouncedQuery = useDebounce(query);
   const [podFilter, setPodFilter] = useState<number | 'all'>('all');
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -47,7 +49,7 @@ export function EmployeesPage() {
   }, []);
 
   const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+    const needle = debouncedQuery.trim().toLowerCase();
     return employees.filter((employee) => {
       const matchesPod = podFilter === 'all' || employee.podId === podFilter;
       const matchesQuery =
@@ -56,7 +58,7 @@ export function EmployeesPage() {
         employee.email.toLowerCase().includes(needle);
       return matchesPod && matchesQuery;
     });
-  }, [employees, podFilter, query]);
+  }, [employees, podFilter, debouncedQuery]);
 
   const podCounts = useMemo(() => {
     return pods.map((pod) => ({

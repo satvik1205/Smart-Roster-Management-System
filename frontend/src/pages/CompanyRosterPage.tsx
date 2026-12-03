@@ -8,6 +8,7 @@ import { MonthPicker } from '../components/MonthPicker';
 import { SimulateChangePanel } from '../components/SimulateChangePanel';
 import { EmptyState, LoadingBlock, Modal, Notice, PageHeader } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useDebounce } from '../hooks/useDebounce';
 import {
   dayNumber,
   formatDay,
@@ -48,6 +49,8 @@ export function CompanyRosterPage() {
   const [publishOpen, setPublishOpen] = useState(false);
   const [brandFilter, setBrandFilter] = useState<number | 'all'>('all');
   const [processFilter, setProcessFilter] = useState<ProcessName | 'all'>('all');
+  const [query, setQuery] = useState('');
+  const debouncedQuery = useDebounce(query);
   const [conflictOnly, setConflictOnly] = useState(false);
   const [editingEntry, setEditingEntry] = useState<RosterEntry | null>(null);
 
@@ -139,6 +142,11 @@ export function CompanyRosterPage() {
       .filter((row) => brandFilter === 'all' || row.brandId === brandFilter)
       .filter((row) => processFilter === 'all' || row.processName === processFilter)
       .filter((row) => !conflictOnly || row.conflictCount > 0)
+      .filter(
+        (row) =>
+          debouncedQuery.trim().length === 0 ||
+          row.brandName.toLowerCase().includes(debouncedQuery.trim().toLowerCase()),
+      )
       .map((row) => ({
         coverage: row,
         cells: days.map(
@@ -148,7 +156,7 @@ export function CompanyRosterPage() {
           conflictIndex.get(`${row.brandId}:${row.processId}:${day}`),
         ),
       }));
-  }, [data, brandFilter, processFilter, conflictOnly, days, slotEntries, conflictIndex]);
+  }, [data, brandFilter, processFilter, conflictOnly, debouncedQuery, days, slotEntries, conflictIndex]);
 
   const totalRequired = data?.coverage.reduce((total, row) => total + row.requiredSlots, 0) ?? 0;
   const totalScheduled = data?.coverage.reduce((total, row) => total + row.scheduledSlots, 0) ?? 0;
@@ -158,6 +166,7 @@ export function CompanyRosterPage() {
   function selectMonth(next: MonthKey) {
     setBrandFilter('all');
     setProcessFilter('all');
+    setQuery('');
     setConflictOnly(false);
     setSearchParams({ month: monthKeyId(next) });
   }
@@ -256,6 +265,13 @@ export function CompanyRosterPage() {
     [refresh],
   );
 
+  const exportCsv = useCallback(() => {
+    if (!data || data.entries.length === 0) {
+      return;
+    }
+    downloadRosterCsv(`roster-${monthId}.csv`, data.entries);
+  }, [data, monthId]);
+
   const generated = data?.generated ?? false;
   const published = data?.published ?? false;
 
@@ -267,6 +283,14 @@ export function CompanyRosterPage() {
         description="Every brand and process for the selected month. Cells show assigned employees by initials; the side panel revalidates coverage, rule and overlap findings."
         actions={
           <>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={exportCsv}
+              disabled={!data || data.entries.length === 0}
+            >
+              Export CSV
+            </button>
             <Link className="btn-ghost" to={`/roster/pods?month=${monthId}`}>
               Pod view
             </Link>
@@ -360,6 +384,18 @@ export function CompanyRosterPage() {
           <div className="min-w-0">
             <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border border-line bg-paper-card px-4 py-3">
               <div className="flex flex-wrap items-end gap-3">
+                <div>
+                  <label className="label" htmlFor="roster-search">
+                    Search
+                  </label>
+                  <input
+                    id="roster-search"
+                    className="input h-10 min-h-10 py-0"
+                    placeholder="Filter by brand"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                </div>
                 <div>
                   <label className="label" htmlFor="roster-brand-filter">
                     Brand
@@ -752,6 +788,39 @@ function sameMarks(
     }
   }
   return true;
+}
+
+function downloadRosterCsv(fileName: string, entries: RosterEntry[]) {
+  const header = ['Date', 'Employee Name', 'Brand', 'Process', 'Status'];
+  const rows = [...entries]
+    .sort(
+      (left, right) =>
+        left.workDate.localeCompare(right.workDate) ||
+        left.brandName.localeCompare(right.brandName) ||
+        left.employeeName.localeCompare(right.employeeName),
+    )
+    .map((entry) => [
+      entry.workDate,
+      entry.employeeName,
+      entry.brandName,
+      entry.processName,
+      entry.published ? 'Published' : 'Draft',
+    ]);
+  const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function csvCell(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
 function PublishModal({

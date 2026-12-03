@@ -8,6 +8,8 @@ import com.datastraw.roster.security.AccessGuard;
 import com.datastraw.roster.security.AuthPrincipal;
 import com.datastraw.roster.web.ApiException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +22,7 @@ public class PublicHolidayService {
     private final AccessGuard accessGuard;
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "holidays", key = "'all'")
     public List<PublicHolidayDto> list(AuthPrincipal current) {
         accessGuard.requireAuthenticated(current);
         return holidayRepository.findAllByOrderByDateAsc().stream()
@@ -34,6 +37,7 @@ public class PublicHolidayService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "holidays", allEntries = true)
     public PublicHolidayDto create(PublicHolidayRequest request, AuthPrincipal current) {
         accessGuard.requireAdmin(current);
         if (holidayRepository.existsByDate(request.date())) {
@@ -46,6 +50,7 @@ public class PublicHolidayService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "holidays", allEntries = true)
     public PublicHolidayDto update(Long id, PublicHolidayRequest request, AuthPrincipal current) {
         accessGuard.requireAdmin(current);
         PublicHoliday holiday = find(id);
@@ -59,6 +64,7 @@ public class PublicHolidayService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "holidays", allEntries = true)
     public void delete(Long id, AuthPrincipal current) {
         accessGuard.requireAdmin(current);
         holidayRepository.delete(find(id));

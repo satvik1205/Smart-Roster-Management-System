@@ -8,6 +8,8 @@ import com.datastraw.roster.security.AccessGuard;
 import com.datastraw.roster.security.AuthPrincipal;
 import com.datastraw.roster.web.ApiException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +22,7 @@ public class BrandService {
     private final AccessGuard accessGuard;
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "brands", key = "'all'")
     public List<BrandDto> list(AuthPrincipal current) {
         accessGuard.requireAuthenticated(current);
         return brandRepository.findAllByOrderByNameAsc().stream().map(BrandDto::from).toList();
@@ -32,6 +35,7 @@ public class BrandService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "brands", allEntries = true)
     public BrandDto create(BrandRequest request, AuthPrincipal current) {
         accessGuard.requireBrandWrite(current);
         String name = request.name().trim();
@@ -44,6 +48,7 @@ public class BrandService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "brands", allEntries = true)
     public BrandDto update(Long id, BrandRequest request, AuthPrincipal current) {
         accessGuard.requireBrandWrite(current);
         Brand brand = find(id);
@@ -61,6 +66,7 @@ public class BrandService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "brands", allEntries = true)
     public void delete(Long id, AuthPrincipal current) {
         accessGuard.requireBrandWrite(current);
         brandRepository.delete(find(id));

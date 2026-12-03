@@ -11,6 +11,8 @@ import com.datastraw.roster.security.AccessGuard;
 import com.datastraw.roster.security.AuthPrincipal;
 import com.datastraw.roster.web.ApiException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,6 +27,7 @@ public class PodService {
     private final AccessGuard accessGuard;
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "pods", key = "'all'")
     public List<PodDto> list(AuthPrincipal current) {
         accessGuard.requireAuthenticated(current);
         return podRepository.findAll().stream()
@@ -40,6 +43,7 @@ public class PodService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "pods", allEntries = true)
     public PodDto create(PodRequest request, AuthPrincipal current) {
         accessGuard.requirePodWrite(current);
         String name = request.name().trim();
@@ -55,6 +59,7 @@ public class PodService {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = "pods", allEntries = true)
     public PodDto update(Long id, PodRequest request, AuthPrincipal current) {
         accessGuard.requirePodWrite(current);
         Pod pod = find(id);

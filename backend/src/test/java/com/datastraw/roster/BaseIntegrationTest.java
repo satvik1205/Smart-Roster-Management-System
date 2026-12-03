@@ -7,9 +7,12 @@ import com.datastraw.roster.repository.EmployeeRepository;
 import com.datastraw.roster.security.JwtService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -42,6 +45,24 @@ public abstract class BaseIntegrationTest {
 
     @Autowired
     protected EmployeeRepository employeeRepository;
+
+    @Autowired
+    protected CacheManager cacheManager;
+
+    /**
+     * Tests roll their seeded mutations back, but a populated cache would outlive
+     * the rollback and leak rows into the next test. Clear every cache before
+     * each test so cached list reads always reflect the current transaction.
+     */
+    @BeforeEach
+    void clearCaches() {
+        for (String name : cacheManager.getCacheNames()) {
+            Cache cache = cacheManager.getCache(name);
+            if (cache != null) {
+                cache.clear();
+            }
+        }
+    }
 
     protected String login(String email, String password) throws Exception {
         return objectMapper.readTree(loginResponse(email, password)).get("accessToken").asText();

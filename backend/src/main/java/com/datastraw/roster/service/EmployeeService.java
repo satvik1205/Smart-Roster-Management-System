@@ -6,6 +6,7 @@ import com.datastraw.roster.domain.Pod;
 import com.datastraw.roster.domain.Role;
 import com.datastraw.roster.dto.EmployeeCreateRequest;
 import com.datastraw.roster.dto.EmployeeDto;
+import com.datastraw.roster.dto.EmployeeListProjection;
 import com.datastraw.roster.dto.EmployeeUpdateRequest;
 import com.datastraw.roster.repository.AppUserRepository;
 import com.datastraw.roster.repository.EmployeeRepository;
@@ -33,15 +34,13 @@ public class EmployeeService {
     @Transactional(readOnly = true)
     public List<EmployeeDto> list(AuthPrincipal current) {
         accessGuard.requireAuthenticated(current);
-        List<Employee> employees;
+        List<EmployeeListProjection> employees;
         if (current.getRole() == Role.ADMIN) {
-            employees = employeeRepository.findAllByOrderByNameAsc();
+            employees = employeeRepository.findLeanAll();
         } else if (current.getRole() == Role.POD_LEAD) {
-            employees = employeeRepository.findAllByPodPodLeadIdOrderByNameAsc(current.getId());
+            employees = employeeRepository.findLeanByPodLeadId(current.getId());
         } else {
-            employees = employeeRepository.findByUserId(current.getId())
-                    .map(List::of)
-                    .orElseGet(List::of);
+            employees = employeeRepository.findLeanByUserId(current.getId());
         }
         return employees.stream().map(EmployeeDto::from).toList();
     }

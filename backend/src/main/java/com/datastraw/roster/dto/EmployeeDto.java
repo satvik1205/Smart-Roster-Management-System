@@ -21,4 +21,15 @@ public record EmployeeDto(
                 employee.getName(),
                 employee.isActive());
     }
+
+    public static EmployeeDto from(EmployeeListProjection employee) {
+        return new EmployeeDto(
+                employee.getId(),
+                employee.getUserId(),
+                employee.getEmail(),
+                employee.getPodId(),
+                employee.getPodName(),
+                employee.getName(),
+                employee.getActive());
+    }
 }

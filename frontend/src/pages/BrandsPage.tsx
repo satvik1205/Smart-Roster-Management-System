@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
-import { FieldError, LoadingBlock, Modal, Notice, PageHeader, StatusTag } from '../components/ui';
+import { useDebounce } from '../hooks/useDebounce';
+import { EmptyState, FieldError, LoadingBlock, Modal, Notice, PageHeader, StatusTag } from '../components/ui';
 import type { Assignment, Brand, BrandInput, Process } from '../types';
 import { SHORT_NAME_MAX_LENGTH, isBlank, serverFieldErrors, type FieldErrors } from '../lib/validation';
 
@@ -19,6 +20,8 @@ export function BrandsPage() {
   const [processes, setProcesses] = useState<Process[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
+  const [query, setQuery] = useState('');
+  const debouncedQuery = useDebounce(query);
   const [createOpen, setCreateOpen] = useState(false);
 
   const load = async () => {
@@ -55,6 +58,13 @@ export function BrandsPage() {
   const singleResource = brandViews.filter((view) => view.employeeCount === 1).length;
   const multiResource = brandViews.filter((view) => view.employeeCount > 1).length;
   const unassigned = brandViews.filter((view) => view.employeeCount === 0).length;
+  const filteredViews = useMemo(() => {
+    const needle = debouncedQuery.trim().toLowerCase();
+    if (needle.length === 0) {
+      return brandViews;
+    }
+    return brandViews.filter((view) => view.brand.name.toLowerCase().includes(needle));
+  }, [brandViews, debouncedQuery]);
   const isAdmin = user?.role === 'ADMIN';
 
   return (
@@ -82,11 +92,34 @@ export function BrandsPage() {
 
       <Notice error={error} />
 
+      <div className="mb-4 flex flex-col gap-3 border border-line bg-paper-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 items-center">
+          <label className="sr-only" htmlFor="brand-search">
+            Search brands
+          </label>
+          <input
+            id="brand-search"
+            className="input h-9 max-w-xs text-xs"
+            placeholder="Search brand name"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+        <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-ink-muted">
+          {filteredViews.length} of {brands.length} shown
+        </p>
+      </div>
+
       {loading ? (
         <LoadingBlock label="Loading brand registry" />
+      ) : filteredViews.length === 0 ? (
+        <EmptyState
+          title="No brands match this view"
+          body="Adjust the search term. Access scope still applies to every result."
+        />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {brandViews.map((view, index) => (
+          {filteredViews.map((view, index) => (
             <BrandCard
               key={view.brand.id}
               view={view}
