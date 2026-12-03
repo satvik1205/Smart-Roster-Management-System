@@ -115,4 +115,22 @@ class AuthControllerIT extends BaseIntegrationTest {
                         .content(objectMapper.writeValueAsString(new RefreshRequest(refreshToken))))
                 .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void logoutDoesNotRevokeAnotherUsersRefreshToken() throws Exception {
+        String adminAccessToken = login("admin@datastraw.test", "Admin@123");
+        String employeeRefreshToken = refreshToken("emp1@datastraw.test", "Emp@123");
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + adminAccessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"refreshToken\":\"" + employeeRefreshToken + "\"}"))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/v1/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new RefreshRequest(employeeRefreshToken))))
+                .andExpect(status().isOk());
+    }
 }

@@ -24,6 +24,7 @@ import type {
   ProcessName,
   PublishResult,
   RosterConflict,
+  RosterCoverage,
   RosterEditResult,
   RosterEntry,
   RosterMonth,
@@ -143,8 +144,11 @@ export function CompanyRosterPage() {
         cells: days.map(
           (day) => slotEntries.get(`${row.brandId}:${row.processId}`)?.get(day) ?? [],
         ),
+        marks: days.map((day) =>
+          conflictIndex.get(`${row.brandId}:${row.processId}:${day}`),
+        ),
       }));
-  }, [data, brandFilter, processFilter, conflictOnly, days, slotEntries]);
+  }, [data, brandFilter, processFilter, conflictOnly, days, slotEntries, conflictIndex]);
 
   const totalRequired = data?.coverage.reduce((total, row) => total + row.requiredSlots, 0) ?? 0;
   const totalScheduled = data?.coverage.reduce((total, row) => total + row.scheduledSlots, 0) ?? 0;
@@ -463,56 +467,16 @@ export function CompanyRosterPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map(({ coverage: row, cells }) => (
-                        <tr key={`${row.brandId}-${row.processId}`} className="border-b border-line/60">
-                          <th
-                            scope="row"
-                            className="sticky left-0 z-10 min-w-[16rem] border-r border-line bg-paper-card px-3 py-2.5 text-left align-top font-normal"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="truncate font-sans text-xs font-semibold text-ink">
-                                {row.brandName}
-                              </span>
-                              <span className="chip min-h-0 py-0.5">{row.processName}</span>
-                            </div>
-                            <div className="mt-1.5">
-                              <CapacityBar
-                                scheduled={row.scheduledSlots}
-                                required={row.requiredSlots}
-                              />
-                            </div>
-                            <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-[0.1em] text-ink-muted">
-                              <span>{row.calendarType}</span>
-                              <span
-                                className={
-                                  row.highConflictCount > 0
-                                    ? 'text-rust'
-                                    : row.conflictCount > 0
-                                      ? 'text-amber'
-                                      : 'text-ink-muted'
-                                }
-                              >
-                                {row.conflictCount} conflicts
-                              </span>
-                            </div>
-                          </th>
-                          {cells.map((cell, index) => {
-                            const day = days[index];
-                            const marks = conflictIndex.get(
-                              `${row.brandId}:${row.processId}:${day}`,
-                            );
-                            return (
-                              <RosterCell
-                                key={day}
-                                day={day}
-                                cell={cell}
-                                marks={marks}
-                                isAdmin={isAdmin}
-                                onEdit={handleEditEntry}
-                              />
-                            );
-                          })}
-                        </tr>
+                      {rows.map(({ coverage: row, cells, marks }) => (
+                        <RosterRow
+                          key={`${row.brandId}-${row.processId}`}
+                          coverage={row}
+                          cells={cells}
+                          marks={marks}
+                          days={days}
+                          isAdmin={isAdmin}
+                          onEdit={handleEditEntry}
+                        />
                       ))}
                     </tbody>
                   </table>
@@ -658,6 +622,137 @@ const RosterCell = memo(function RosterCell({
     </td>
   );
 });
+
+const RosterRow = memo(
+  function RosterRow({
+    coverage,
+    cells,
+    marks,
+    days,
+    isAdmin,
+    onEdit,
+  }: {
+    coverage: RosterCoverage;
+    cells: RosterEntry[][];
+    marks: Array<RosterCellMarks | undefined>;
+    days: string[];
+    isAdmin: boolean;
+    onEdit: (entry: RosterEntry) => void;
+  }) {
+    return (
+      <tr className="border-b border-line/60">
+        <th
+          scope="row"
+          className="sticky left-0 z-10 min-w-[16rem] border-r border-line bg-paper-card px-3 py-2.5 text-left align-top font-normal"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate font-sans text-xs font-semibold text-ink">
+              {coverage.brandName}
+            </span>
+            <span className="chip min-h-0 py-0.5">{coverage.processName}</span>
+          </div>
+          <div className="mt-1.5">
+            <CapacityBar scheduled={coverage.scheduledSlots} required={coverage.requiredSlots} />
+          </div>
+          <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[9px] uppercase tracking-[0.1em] text-ink-muted">
+            <span>{coverage.calendarType}</span>
+            <span
+              className={
+                coverage.highConflictCount > 0
+                  ? 'text-rust'
+                  : coverage.conflictCount > 0
+                    ? 'text-amber'
+                    : 'text-ink-muted'
+              }
+            >
+              {coverage.conflictCount} conflicts
+            </span>
+          </div>
+        </th>
+        {cells.map((cell, index) => (
+          <RosterCell
+            key={days[index]}
+            day={days[index]}
+            cell={cell}
+            marks={marks[index]}
+            isAdmin={isAdmin}
+            onEdit={onEdit}
+          />
+        ))}
+      </tr>
+    );
+  },
+  (previous, next) =>
+    previous.isAdmin === next.isAdmin &&
+    previous.onEdit === next.onEdit &&
+    previous.days === next.days &&
+    sameCoverage(previous.coverage, next.coverage) &&
+    sameCells(previous.cells, next.cells) &&
+    sameMarks(previous.marks, next.marks),
+);
+
+function sameCoverage(left: RosterCoverage, right: RosterCoverage): boolean {
+  return (
+    left === right ||
+    (left.brandId === right.brandId &&
+      left.brandName === right.brandName &&
+      left.processId === right.processId &&
+      left.processName === right.processName &&
+      left.calendarType === right.calendarType &&
+      left.minHeadcount === right.minHeadcount &&
+      left.openDays === right.openDays &&
+      left.requiredSlots === right.requiredSlots &&
+      left.scheduledSlots === right.scheduledSlots &&
+      left.coveragePercent === right.coveragePercent &&
+      left.conflictCount === right.conflictCount &&
+      left.highConflictCount === right.highConflictCount)
+  );
+}
+
+function sameCells(left: RosterEntry[][], right: RosterEntry[][]): boolean {
+  if (left === right) {
+    return true;
+  }
+  if (left.length !== right.length) {
+    return false;
+  }
+  for (let index = 0; index < left.length; index += 1) {
+    const leftCell = left[index];
+    const rightCell = right[index];
+    if (leftCell.length !== rightCell.length) {
+      return false;
+    }
+    for (let entry = 0; entry < leftCell.length; entry += 1) {
+      if (leftCell[entry].id !== rightCell[entry].id) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function sameMarks(
+  left: Array<RosterCellMarks | undefined>,
+  right: Array<RosterCellMarks | undefined>,
+): boolean {
+  if (left === right) {
+    return true;
+  }
+  if (left.length !== right.length) {
+    return false;
+  }
+  for (let index = 0; index < left.length; index += 1) {
+    const leftMark = left[index];
+    const rightMark = right[index];
+    if ((leftMark?.high ?? 0) !== (rightMark?.high ?? 0)) {
+      return false;
+    }
+    if ((leftMark?.low ?? 0) !== (rightMark?.low ?? 0)) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function PublishModal({
   month,

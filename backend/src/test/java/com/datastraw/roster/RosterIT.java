@@ -141,6 +141,25 @@ class RosterIT extends BaseIntegrationTest {
     }
 
     @Test
+    void zeroAvailableOnMultiResourceProducesInsufficientCoverage() throws Exception {
+        Brand brand = newBrand("Phase3 Multi C");
+        Employee first = newEmployee("p3mc1", "Phase 3 Multi C One");
+        Employee second = newEmployee("p3mc2", "Phase 3 Multi C Two");
+        assign(first, brand, ProcessType.CS);
+        assign(second, brand, ProcessType.CS);
+        configure(brand, CalendarType.DAYS_365, Map.of(ProcessType.CS, 2));
+        approveLeave(first, "2027-03-06", "2027-03-06");
+        approveLeave(second, "2027-03-06", "2027-03-06");
+
+        generate();
+
+        List<JsonNode> conflicts = conflictsFor(conflicts(), "Phase3 Multi C", "2027-03-06");
+        assertEquals(1, conflicts.size());
+        assertEquals("INSUFFICIENT_COVERAGE", conflicts.get(0).get("type").asText());
+        assertEquals("HIGH", conflicts.get(0).get("severity").asText());
+    }
+
+    @Test
     void days365BrandSchedulesSundays() throws Exception {
         Brand brand = newBrand("Phase3 Sundays");
         Employee employee = newEmployee("p3sunday", "Phase 3 Sunday");

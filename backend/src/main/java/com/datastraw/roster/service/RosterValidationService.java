@@ -118,26 +118,27 @@ public class RosterValidationService {
                     List<Employee> available = context.eligible(key).stream()
                             .filter(employee -> context.employeeAvailable(employee, date))
                             .toList();
-                    if (available.isEmpty()) {
-                        conflicts.add(new RosterConflict(
-                                ConflictType.NO_AVAILABLE_EMPLOYEE,
-                                date,
-                                brand,
-                                process,
-                                null,
-                                "%s / %s has no available employee on %s"
-                                        .formatted(brand.getName(), process.getName().name(), date),
-                                createdAt));
-                    } else if (available.size() < required) {
-                        conflicts.add(new RosterConflict(
-                                ConflictType.INSUFFICIENT_COVERAGE,
-                                date,
-                                brand,
-                                process,
-                                null,
-                                "%s / %s needs %d, only %d available on %s"
+                    if (available.size() < required) {
+                        // PDF rule: a single-resource slot is "no available employee";
+                        // a multi-resource slot is always "insufficient coverage",
+                        // including when every assigned employee is unavailable.
+                        boolean singleResource = required == 1;
+                        ConflictType type = singleResource
+                                ? ConflictType.NO_AVAILABLE_EMPLOYEE
+                                : ConflictType.INSUFFICIENT_COVERAGE;
+                        String message = singleResource
+                                ? "%s / %s has no available employee on %s"
+                                        .formatted(brand.getName(), process.getName().name(), date)
+                                : "%s / %s needs %d, only %d available on %s"
                                         .formatted(brand.getName(), process.getName().name(),
-                                                required, available.size(), date),
+                                                required, available.size(), date);
+                        conflicts.add(new RosterConflict(
+                                type,
+                                date,
+                                brand,
+                                process,
+                                null,
+                                message,
                                 createdAt));
                     } else {
                         conflicts.add(new RosterConflict(

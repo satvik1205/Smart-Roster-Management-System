@@ -166,6 +166,13 @@ export function AppLayout() {
               >
                 {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
               </button>
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="flex h-9 items-center border border-line px-2.5 font-mono text-[9px] uppercase tracking-[0.16em] text-ink-muted transition-colors hover:border-rust hover:text-rust dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-rust dark:hover:text-rust sm:px-3 sm:text-[10px]"
+              >
+                Logout
+              </button>
               <span className="hidden font-mono text-[10px] uppercase tracking-[0.16em] text-ink-muted sm:inline">
                 {new Intl.DateTimeFormat('en-GB', {
                   day: '2-digit',

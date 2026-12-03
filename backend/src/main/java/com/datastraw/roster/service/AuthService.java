@@ -91,8 +91,8 @@ public class AuthService {
     @Transactional
     public void logout(Long userId, String rawRefreshToken) {
         if (rawRefreshToken != null && !rawRefreshToken.isBlank()) {
-            refreshTokenRepository.findByTokenHash(JwtService.hashToken(rawRefreshToken))
-                    .filter(token -> token.getUser().getId().equals(userId))
+            refreshTokenRepository
+                    .findByTokenHashAndUserId(JwtService.hashToken(rawRefreshToken), userId)
                     .ifPresent(token -> {
                         token.setRevokedAt(clock.instant());
                         refreshTokenRepository.save(token);
