@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { api } from '../api/apiClient';
 import { formatDate, pluralize } from '../lib/roster';
 import type { LeaveApprovalResult, LeaveRequest } from '../types';
-import { Modal, Notice } from './ui';
+import { FieldError, Modal, Notice } from './ui';
+import { NOTE_MAX_LENGTH, serverFieldErrors, type FieldErrors } from '../lib/validation';
 
 /**
  * Approving leave revalidates only the roster dates where the employee is
@@ -21,9 +22,21 @@ export function ApproveLeaveDialog({
   const [decisionNote, setDecisionNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    if (decisionNote.length > NOTE_MAX_LENGTH) {
+      errors.decisionNote = `Decision note must be at most ${NOTE_MAX_LENGTH} characters`;
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -33,6 +46,7 @@ export function ApproveLeaveDialog({
       onApproved(result);
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors(serverFieldErrors(submitError, ['decisionNote']));
     } finally {
       setSubmitting(false);
     }
@@ -86,11 +100,13 @@ export function ApproveLeaveDialog({
           <textarea
             id="approve-leave-note"
             className="input min-h-[76px]"
-            maxLength={500}
+            maxLength={NOTE_MAX_LENGTH}
             placeholder="Optional note for the employee"
             value={decisionNote}
             onChange={(event) => setDecisionNote(event.target.value)}
+            aria-invalid={fieldErrors.decisionNote ? true : undefined}
           />
+          <div id="approve-leave-note-error"><FieldError message={fieldErrors.decisionNote} /></div>
           <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-muted">
             Leave spans{' '}
             {pluralize(

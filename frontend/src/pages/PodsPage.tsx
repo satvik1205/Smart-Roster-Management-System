@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
-import { EmptyState, LoadingBlock, Modal, Notice, PageHeader } from '../components/ui';
+import { EmptyState, FieldError, LoadingBlock, Modal, Notice, PageHeader } from '../components/ui';
 import type { Assignment, Employee, Pod, PodInput } from '../types';
+import { SHORT_NAME_MAX_LENGTH, isBlank, isValidId, serverFieldErrors, type FieldErrors } from '../lib/validation';
 
 interface PodView {
   pod: Pod;
@@ -310,9 +311,26 @@ function PodFormModal({
   const [podLeadId, setPodLeadId] = useState(initialLeadId);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    if (isBlank(name)) {
+      errors.name = 'Pod name is required';
+    } else if (name.trim().length > SHORT_NAME_MAX_LENGTH) {
+      errors.name = `Pod name must be at most ${SHORT_NAME_MAX_LENGTH} characters`;
+    }
+    if (!isValidId(podLeadId)) {
+      errors.podLeadId = 'Pod lead is required';
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
     setSubmitting(true);
     setError(null);
     const payload: PodInput = { name: name.trim(), podLeadId };
@@ -325,6 +343,7 @@ function PodFormModal({
       onSaved();
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors(serverFieldErrors(submitError, ['name', 'podLeadId']));
     } finally {
       setSubmitting(false);
     }
@@ -361,10 +380,13 @@ function PodFormModal({
             id="pod-name"
             className="input"
             required
-            maxLength={80}
+            maxLength={SHORT_NAME_MAX_LENGTH}
             value={name}
             onChange={(event) => setName(event.target.value)}
+            aria-invalid={fieldErrors.name ? true : undefined}
+            aria-describedby={fieldErrors.name ? 'pod-name-error' : undefined}
           />
+          <div id="pod-name-error"><FieldError message={fieldErrors.name} /></div>
         </div>
         <div>
           <label className="label" htmlFor="pod-lead">
@@ -384,6 +406,7 @@ function PodFormModal({
               </option>
             ))}
           </select>
+          <div id="pod-lead-error"><FieldError message={fieldErrors.podLeadId} /></div>
           <p className="mt-2 text-xs leading-5 text-ink-muted">
             The list is built from the pod directory. A lead already attached to another pod is
             rejected by the API with a conflict, so a second pod cannot quietly take over the

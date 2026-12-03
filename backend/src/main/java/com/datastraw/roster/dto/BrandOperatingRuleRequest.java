@@ -11,6 +11,6 @@ public record BrandOperatingRuleRequest(
         CalendarType calendarType,
 
         @NotNull(message = "Process rules are required")
-        List<@Valid BrandProcessRuleRequest> processRules
+        List<@NotNull(message = "Process rule cannot be empty") @Valid BrandProcessRuleRequest> processRules
 ) {
 }

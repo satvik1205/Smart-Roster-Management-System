@@ -8,7 +8,8 @@ import type {
   RosterEditResult,
   RosterEntry,
 } from '../types';
-import { EmptyState, LoadingBlock, Modal, Notice } from './ui';
+import { EmptyState, FieldError, LoadingBlock, Modal, Notice } from './ui';
+import { OVERRIDE_REASON_MAX_LENGTH, isValidId, serverFieldErrors, type FieldErrors } from '../lib/validation';
 
 /**
  * Admin-only manual edit. The slot (brand / process / date) stays fixed while
@@ -35,6 +36,7 @@ export function ManualEditDialog({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [simulation, setSimulation] = useState<RosterChangeSimulation | null>(null);
   const [simulating, setSimulating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -113,8 +115,20 @@ export function ManualEditDialog({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    if (!isValidId(employeeId)) {
+      errors.employeeId = 'An employee must be selected';
+    }
     if (!reason.trim()) {
-      setError(new Error('An override reason is required for manual roster edits.'));
+      errors.overrideReason = 'An override reason is required for manual roster edits';
+    } else if (reason.trim().length > OVERRIDE_REASON_MAX_LENGTH) {
+      errors.overrideReason = `Override reason must be at most ${OVERRIDE_REASON_MAX_LENGTH} characters`;
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
       return;
     }
     setSubmitting(true);
@@ -127,6 +141,7 @@ export function ManualEditDialog({
       onSaved(result);
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors(serverFieldErrors(submitError, ['employeeId', 'overrideReason', 'brandId', 'processId']));
     } finally {
       setSubmitting(false);
     }
@@ -226,11 +241,13 @@ export function ManualEditDialog({
             id="manual-edit-reason"
             className="input min-h-[84px]"
             required
-            maxLength={500}
+            maxLength={OVERRIDE_REASON_MAX_LENGTH}
             placeholder="Why is this manual edit needed?"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
+            aria-invalid={fieldErrors.overrideReason ? true : undefined}
           />
+          <div id="manual-edit-reason-error"><FieldError message={fieldErrors.overrideReason} /></div>
           <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-muted">
             Recorded on the entry and in the immutable edit log
           </p>

@@ -50,6 +50,9 @@ export function RosterGeneratePage() {
   }
 
   async function generate() {
+    if (generating) {
+      return;
+    }
     setGenerating(true);
     setError(null);
     setNotice(null);

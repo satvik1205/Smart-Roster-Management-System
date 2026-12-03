@@ -31,12 +31,12 @@ public class RosterContextLoader {
     public RosterContext load(YearMonth month) {
         return new RosterContext(
                 month,
-                employeeRepository.findAll(),
+                employeeRepository.findAllWithDetails(),
                 brandRepository.findAll(),
                 processRepository.findAll(),
                 assignmentRepository.findAll(),
-                operatingRuleRepository.findAll(),
-                availabilityRepository.findAll(),
+                operatingRuleRepository.findAllWithDetails(),
+                availabilityRepository.findAllWithDetails(),
                 leaveRequestRepository.findAllOverlapping(LeaveStatus.APPROVED,
                         month.atDay(1), month.atEndOfMonth()),
                 publicHolidayRepository.findAllByOrderByDateAsc());

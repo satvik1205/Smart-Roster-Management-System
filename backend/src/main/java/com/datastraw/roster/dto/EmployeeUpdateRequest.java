@@ -2,6 +2,7 @@ package com.datastraw.roster.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 public record EmployeeUpdateRequest(
@@ -10,6 +11,7 @@ public record EmployeeUpdateRequest(
         String name,
 
         @NotNull(message = "Pod is required")
+        @Positive(message = "Pod is required")
         Long podId,
 
         Boolean active

@@ -2,8 +2,18 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
-import { EmptyState, LoadingBlock, Modal, Notice, PageHeader, StatusTag } from '../components/ui';
+import { EmptyState, FieldError, LoadingBlock, Modal, Notice, PageHeader, StatusTag } from '../components/ui';
 import type { Employee, EmployeeInput, Pod } from '../types';
+import {
+  EMAIL_MAX_LENGTH,
+  NAME_MAX_LENGTH,
+  isBlank,
+  isValidEmail,
+  isValidId,
+  passwordError,
+  serverFieldErrors,
+  type FieldErrors,
+} from '../lib/validation';
 
 export function EmployeesPage() {
   const { user } = useAuth();
@@ -290,16 +300,49 @@ function CreateEmployeeModal({
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    if (isBlank(form.name)) {
+      errors.name = 'Full name is required';
+    } else if (form.name.trim().length > NAME_MAX_LENGTH) {
+      errors.name = `Full name must be at most ${NAME_MAX_LENGTH} characters`;
+    }
+    if (isBlank(form.email)) {
+      errors.email = 'Work email is required';
+    } else if (!isValidEmail(form.email)) {
+      errors.email = 'Enter a valid email address';
+    } else if (form.email.trim().length > EMAIL_MAX_LENGTH) {
+      errors.email = `Email must be at most ${EMAIL_MAX_LENGTH} characters`;
+    }
+    const pwdError = passwordError(form.password);
+    if (pwdError) {
+      errors.password = pwdError;
+    }
+    if (!isValidId(form.podId)) {
+      errors.podId = 'Pod is required';
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      await api.post<Employee>('/employees', form);
+      await api.post<Employee>('/employees', {
+        ...form,
+        email: form.email.trim(),
+        name: form.name.trim(),
+      });
       onCreated();
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors(serverFieldErrors(submitError, ['email', 'password', 'name', 'podId']));
     } finally {
       setSubmitting(false);
     }
@@ -331,9 +374,13 @@ function CreateEmployeeModal({
             id="create-name"
             className="input"
             required
+            maxLength={NAME_MAX_LENGTH}
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
+            aria-invalid={fieldErrors.name ? true : undefined}
+            aria-describedby={fieldErrors.name ? 'create-name-error' : undefined}
           />
+          <div id="create-name-error"><FieldError message={fieldErrors.name} /></div>
         </div>
         <div>
           <label className="label" htmlFor="create-email">
@@ -344,9 +391,13 @@ function CreateEmployeeModal({
             type="email"
             className="input"
             required
+            maxLength={EMAIL_MAX_LENGTH}
             value={form.email}
             onChange={(event) => setForm({ ...form, email: event.target.value })}
+            aria-invalid={fieldErrors.email ? true : undefined}
+            aria-describedby={fieldErrors.email ? 'create-email-error' : undefined}
           />
+          <div id="create-email-error"><FieldError message={fieldErrors.email} /></div>
         </div>
         <div>
           <label className="label" htmlFor="create-password">
@@ -357,10 +408,18 @@ function CreateEmployeeModal({
             type="password"
             className="input"
             minLength={8}
+            maxLength={100}
             required
             value={form.password}
             onChange={(event) => setForm({ ...form, password: event.target.value })}
+            aria-invalid={fieldErrors.password ? true : undefined}
+            aria-describedby={fieldErrors.password ? 'create-password-error' : undefined}
           />
+          <p className="mt-1 text-xs leading-4 text-ink-muted">
+            8-100 characters with an uppercase letter, a lowercase letter, a number and a special
+            character.
+          </p>
+          <div id="create-password-error"><FieldError message={fieldErrors.password} /></div>
         </div>
         <div>
           <label className="label" htmlFor="create-pod">
@@ -369,8 +428,11 @@ function CreateEmployeeModal({
           <select
             id="create-pod"
             className="input"
+            required
             value={form.podId}
             onChange={(event) => setForm({ ...form, podId: Number(event.target.value) })}
+            aria-invalid={fieldErrors.podId ? true : undefined}
+            aria-describedby={fieldErrors.podId ? 'create-pod-error' : undefined}
           >
             {pods.map((pod) => (
               <option key={pod.id} value={pod.id}>
@@ -378,6 +440,7 @@ function CreateEmployeeModal({
               </option>
             ))}
           </select>
+          <div id="create-pod-error"><FieldError message={fieldErrors.podId} /></div>
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-soft">
           <input

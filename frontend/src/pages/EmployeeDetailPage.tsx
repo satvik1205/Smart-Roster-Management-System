@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/apiClient';
 import { ApproveLeaveDialog } from '../components/ApproveLeaveDialog';
 import { useAuth } from '../context/AuthContext';
-import { EmptyState, LoadingBlock, Modal, Notice, PageHeader, StatusTag } from '../components/ui';
+import { EmptyState, FieldError, LoadingBlock, Modal, Notice, PageHeader, StatusTag } from '../components/ui';
 import type {
   Assignment,
   Employee,
@@ -17,6 +17,16 @@ import type {
   Pod,
   Weekday,
 } from '../types';
+import {
+  NOTE_MAX_LENGTH,
+  NAME_MAX_LENGTH,
+  isBlank,
+  isValidDateRange,
+  isValidIsoDate,
+  isValidId,
+  serverFieldErrors,
+  type FieldErrors,
+} from '../lib/validation';
 
 export function EmployeeDetailPage() {
   const { id } = useParams();
@@ -102,6 +112,12 @@ export function EmployeeDetailPage() {
   }
 
   async function decideLeave(leaveId: number, status: LeaveStatus) {
+    if (decidingId === leaveId) {
+      return;
+    }
+    if (status !== 'APPROVED' && status !== 'REJECTED') {
+      return;
+    }
     setDecidingId(leaveId);
     setActionError(null);
     setActionNotice(null);
@@ -428,16 +444,34 @@ function EditEmployeeModal({
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    if (isBlank(form.name)) {
+      errors.name = 'Full name is required';
+    } else if (form.name.trim().length > NAME_MAX_LENGTH) {
+      errors.name = `Full name must be at most ${NAME_MAX_LENGTH} characters`;
+    }
+    if (!isValidId(form.podId)) {
+      errors.podId = 'Pod is required';
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      await api.put<Employee>(`/employees/${employee.id}`, form);
+      await api.put<Employee>(`/employees/${employee.id}`, { ...form, name: form.name.trim() });
       onSaved();
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors(serverFieldErrors(submitError, ['name', 'podId']));
     } finally {
       setSubmitting(false);
     }
@@ -469,9 +503,13 @@ function EditEmployeeModal({
             id="edit-name"
             className="input"
             required
+            maxLength={NAME_MAX_LENGTH}
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
+            aria-invalid={fieldErrors.name ? true : undefined}
+            aria-describedby={fieldErrors.name ? 'edit-name-error' : undefined}
           />
+          <div id="edit-name-error"><FieldError message={fieldErrors.name} /></div>
         </div>
         <div>
           <label className="label" htmlFor="edit-pod">
@@ -480,8 +518,11 @@ function EditEmployeeModal({
           <select
             id="edit-pod"
             className="input"
+            required
             value={form.podId}
             onChange={(event) => setForm({ ...form, podId: Number(event.target.value) })}
+            aria-invalid={fieldErrors.podId ? true : undefined}
+            aria-describedby={fieldErrors.podId ? 'edit-pod-error' : undefined}
           >
             {pods.map((pod) => (
               <option key={pod.id} value={pod.id}>
@@ -489,6 +530,7 @@ function EditEmployeeModal({
               </option>
             ))}
           </select>
+          <div id="edit-pod-error"><FieldError message={fieldErrors.podId} /></div>
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-soft">
           <input
@@ -861,6 +903,7 @@ function AvailabilityModal({
   const [days, setDays] = useState<Weekday[]>(availability?.weeklyOffDays ?? []);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   function toggle(day: Weekday) {
     setDays((current) => {
@@ -876,12 +919,22 @@ function AvailabilityModal({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
+    const weeklyOffDays = WEEKDAY_ORDER.filter((day) => days.includes(day));
+    const errors: FieldErrors = {};
+    if (weeklyOffDays.length > maxDays) {
+      errors.weeklyOffDays = `Select at most ${maxDays} weekly off days`;
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      const payload: EmployeeAvailabilityInput = {
-        weeklyOffDays: WEEKDAY_ORDER.filter((day) => days.includes(day)),
-      };
+      const payload: EmployeeAvailabilityInput = { weeklyOffDays };
       const saved = await api.put<EmployeeAvailability>(
         `/employees/${employeeId}/availability`,
         payload,
@@ -889,6 +942,7 @@ function AvailabilityModal({
       onSaved(saved);
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors(serverFieldErrors(submitError, ['weeklyOffDays']));
     } finally {
       setSubmitting(false);
     }
@@ -948,6 +1002,7 @@ function AvailabilityModal({
             );
           })}
         </div>
+        <div id="weeklyOffDays-error"><FieldError message={fieldErrors.weeklyOffDays} /></div>
       </form>
     </Modal>
   );
@@ -968,11 +1023,34 @@ function RequestLeaveModal({
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (endDate < startDate) {
-      setError(new Error('The end date must be on or after the start date.'));
+    if (submitting) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    if (!isValidId(employeeId)) {
+      errors.employeeId = 'Employee is required';
+    }
+    if (type !== 'LEAVE' && type !== 'COMP_OFF') {
+      errors.type = 'Leave type is required';
+    }
+    if (isBlank(startDate) || !isValidIsoDate(startDate)) {
+      errors.startDate = 'Enter a valid start date';
+    }
+    if (isBlank(endDate) || !isValidIsoDate(endDate)) {
+      errors.endDate = 'Enter a valid end date';
+    }
+    if (!errors.startDate && !errors.endDate && !isValidDateRange(startDate, endDate)) {
+      errors.endDate = 'The end date must be on or after the start date';
+    }
+    if (reason.length > NOTE_MAX_LENGTH) {
+      errors.reason = `Reason must be at most ${NOTE_MAX_LENGTH} characters`;
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
       return;
     }
     setSubmitting(true);
@@ -989,6 +1067,7 @@ function RequestLeaveModal({
       onSaved(created);
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors(serverFieldErrors(submitError, ['employeeId', 'type', 'startDate', 'endDate', 'reason']));
     } finally {
       setSubmitting(false);
     }
@@ -1019,12 +1098,15 @@ function RequestLeaveModal({
           <select
             id="leave-type"
             className="input"
+            required
             value={type}
             onChange={(event) => setType(event.target.value as LeaveRequestInput['type'])}
+            aria-invalid={fieldErrors.type ? true : undefined}
           >
             <option value="LEAVE">Leave</option>
             <option value="COMP_OFF">Comp off</option>
           </select>
+          <div id="leave-type-error"><FieldError message={fieldErrors.type} /></div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
@@ -1043,7 +1125,9 @@ function RequestLeaveModal({
                   setEndDate(event.target.value);
                 }
               }}
+              aria-invalid={fieldErrors.startDate ? true : undefined}
             />
+            <div id="leave-start-error"><FieldError message={fieldErrors.startDate} /></div>
           </div>
           <div>
             <label className="label" htmlFor="leave-end">
@@ -1057,7 +1141,9 @@ function RequestLeaveModal({
               min={startDate || undefined}
               value={endDate}
               onChange={(event) => setEndDate(event.target.value)}
+              aria-invalid={fieldErrors.endDate ? true : undefined}
             />
+            <div id="leave-end-error"><FieldError message={fieldErrors.endDate} /></div>
           </div>
         </div>
         <div>
@@ -1067,10 +1153,12 @@ function RequestLeaveModal({
           <textarea
             id="leave-reason"
             className="input min-h-[84px]"
-            maxLength={500}
+            maxLength={NOTE_MAX_LENGTH}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
+            aria-invalid={fieldErrors.reason ? true : undefined}
           />
+          <div id="leave-reason-error"><FieldError message={fieldErrors.reason} /></div>
         </div>
         <p className="text-sm leading-6 text-ink-muted">
           The API rejects requests that overlap existing pending or approved leave with a 409.

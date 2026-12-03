@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/apiClient';
 import { CapacityBar } from '../components/CapacityBar';
@@ -33,7 +33,8 @@ export function CompanyRosterPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
   const [searchParams, setSearchParams] = useSearchParams();
-  const month = parseMonthKey(searchParams.get('month'));
+  const monthParam = searchParams.get('month');
+  const month = useMemo(() => parseMonthKey(monthParam), [monthParam]);
   const monthId = monthKeyId(month);
 
   const [data, setData] = useState<RosterMonth | null>(null);
@@ -157,7 +158,7 @@ export function CompanyRosterPage() {
     setSearchParams({ month: monthKeyId(next) });
   }
 
-  async function revalidate() {
+  const revalidate = useCallback(async () => {
     setBusy('revalidate');
     setError(null);
     setNotice(null);
@@ -177,55 +178,79 @@ export function CompanyRosterPage() {
     } finally {
       setBusy(null);
     }
-  }
+  }, [month.year, month.month, refresh]);
 
-  async function fixConflict(conflict: RosterConflict, employeeId: number) {
-    setFixing({ conflictId: conflict.id, employeeId });
-    setError(null);
-    setNotice(null);
-    try {
-      await api.post<RosterMonth>(
-        `/rosters/${month.year}/${month.month}/conflicts/${conflict.id}/fix`,
-        { employeeId },
+  const fixConflict = useCallback(
+    async (conflict: RosterConflict, employeeId: number) => {
+      setFixing({ conflictId: conflict.id, employeeId });
+      setError(null);
+      setNotice(null);
+      try {
+        await api.post<RosterMonth>(
+          `/rosters/${month.year}/${month.month}/conflicts/${conflict.id}/fix`,
+          { employeeId },
+        );
+        await refresh();
+        setNotice(`Backup assigned for ${formatDay(conflict.workDate)}. Coverage recalculated.`);
+      } catch (fixError) {
+        setError(fixError);
+      } finally {
+        setFixing(null);
+      }
+    },
+    [month.year, month.month, refresh],
+  );
+
+  const handleFixConflict = useCallback(
+    (conflict: RosterConflict, employeeId: number) => {
+      void fixConflict(conflict, employeeId);
+    },
+    [fixConflict],
+  );
+
+  const handleEditEntry = useCallback((entry: RosterEntry) => {
+    setEditingEntry(entry);
+  }, []);
+
+  const handlePublished = useCallback(
+    (result: PublishResult) => {
+      setPublishOpen(false);
+      setNotice(
+        `Published ${result.entriesPublished} entries for ${monthLabel(month)}${
+          result.overridden ? ' with an explicit override' : ''
+        }.`,
       );
-      await refresh();
-      setNotice(`Backup assigned for ${formatDay(conflict.workDate)}. Coverage recalculated.`);
-    } catch (fixError) {
-      setError(fixError);
-    } finally {
-      setFixing(null);
-    }
-  }
+      void refresh().catch((refreshError: unknown) => setError(refreshError));
+    },
+    [month, refresh],
+  );
 
-  function handlePublished(result: PublishResult) {
-    setPublishOpen(false);
-    setNotice(
-      `Published ${result.entriesPublished} entries for ${monthLabel(month)}${
-        result.overridden ? ' with an explicit override' : ''
-      }.`,
-    );
-    void refresh().catch((refreshError: unknown) => setError(refreshError));
-  }
+  const handleEdited = useCallback(
+    (result: RosterEditResult) => {
+      setEditingEntry(null);
+      setNotice(
+        `Entry updated for ${result.entry.employeeName} on ${formatDay(result.entry.workDate)}. ` +
+          `${result.conflictCount} open ${
+            result.conflictCount === 1 ? 'conflict' : 'conflicts'
+          }, ${result.highConflictCount} high.`,
+      );
+      void refresh().catch((refreshError: unknown) => setError(refreshError));
+    },
+    [refresh],
+  );
 
-  function handleEdited(result: RosterEditResult) {
-    setEditingEntry(null);
-    setNotice(
-      `Entry updated for ${result.entry.employeeName} on ${formatDay(result.entry.workDate)}. ` +
-        `${result.conflictCount} open ${result.conflictCount === 1 ? 'conflict' : 'conflicts'}, ` +
-        `${result.highConflictCount} high.`,
-    );
-    void refresh().catch((refreshError: unknown) => setError(refreshError));
-  }
-
-  function handleSimulatedEdit(result: RosterEditResult) {
-    setNotice(
-      `Backup assigned for ${formatDay(result.entry.workDate)}. ` +
-        `${result.highConflictCount} high-severity ${
-          result.highConflictCount === 1 ? 'conflict remains' : 'conflicts remain'
-        } in the month.`,
-    );
-    void refresh().catch((refreshError: unknown) => setError(refreshError));
-  }
+  const handleSimulatedEdit = useCallback(
+    (result: RosterEditResult) => {
+      setNotice(
+        `Backup assigned for ${formatDay(result.entry.workDate)}. ` +
+          `${result.highConflictCount} high-severity ${
+            result.highConflictCount === 1 ? 'conflict remains' : 'conflicts remain'
+          } in the month.`,
+      );
+      void refresh().catch((refreshError: unknown) => setError(refreshError));
+    },
+    [refresh],
+  );
 
   const generated = data?.generated ?? false;
   const published = data?.published ?? false;
@@ -476,53 +501,15 @@ export function CompanyRosterPage() {
                             const marks = conflictIndex.get(
                               `${row.brandId}:${row.processId}:${day}`,
                             );
-                            const cellLabel =
-                              cell.length > 0
-                                ? cell.map((entry) => entry.employeeName).join(', ')
-                                : 'No placement';
                             return (
-                              <td
+                              <RosterCell
                                 key={day}
-                                title={cellLabel}
-                                className={`border-l border-line/40 px-0.5 py-1.5 text-center align-middle ${
-                                  isSunday(day) ? 'bg-paper/70' : ''
-                                } ${marks && marks.high > 0 ? 'bg-rust-soft/50' : ''}`}
-                              >
-                                <div className="flex flex-wrap items-center justify-center gap-0.5">
-                                  {cell.map((entry) => (
-                                    <button
-                                      key={entry.id}
-                                      type="button"
-                                      disabled={!isAdmin}
-                                      title={
-                                        isAdmin
-                                          ? `${entry.employeeName} · ${entry.podName} · click to edit`
-                                          : `${entry.employeeName} · ${entry.podName}`
-                                      }
-                                      onClick={() => setEditingEntry(entry)}
-                                      className={`inline-flex h-5 min-w-[1.4rem] items-center justify-center border border-line bg-paper px-1 font-mono text-[8px] text-ink ${
-                                        isAdmin ? 'hover:border-teal hover:text-teal-deep' : ''
-                                      }`}
-                                    >
-                                      {initials(entry.employeeName)}
-                                    </button>
-                                  ))}
-                                  {cell.length === 0 && (
-                                    <span className="font-mono text-[9px] text-ink-muted/40">
-                                      ·
-                                    </span>
-                                  )}
-                                </div>
-                                {marks && marks.high + marks.low > 0 && (
-                                  <span
-                                    className={`mt-0.5 block font-mono text-[7px] uppercase tracking-[0.08em] ${
-                                      marks.high > 0 ? 'text-rust' : 'text-amber'
-                                    }`}
-                                  >
-                                    {marks.high > 0 ? 'High' : 'Low'}
-                                  </span>
-                                )}
-                              </td>
+                                day={day}
+                                cell={cell}
+                                marks={marks}
+                                isAdmin={isAdmin}
+                                onEdit={handleEditEntry}
+                              />
                             );
                           })}
                         </tr>
@@ -548,7 +535,7 @@ export function CompanyRosterPage() {
               conflicts={conflicts}
               canFix={isAdmin}
               fixing={fixing}
-              onFix={(conflict, employeeId) => void fixConflict(conflict, employeeId)}
+              onFix={handleFixConflict}
             />
             {isAdmin && (
               <SimulateChangePanel
@@ -607,6 +594,71 @@ export function CompanyRosterPage() {
   );
 }
 
+interface RosterCellMarks {
+  high: number;
+  low: number;
+}
+
+const RosterCell = memo(function RosterCell({
+  day,
+  cell,
+  marks,
+  isAdmin,
+  onEdit,
+}: {
+  day: string;
+  cell: RosterEntry[];
+  marks?: RosterCellMarks;
+  isAdmin: boolean;
+  onEdit: (entry: RosterEntry) => void;
+}) {
+  const cellLabel =
+    cell.length > 0 ? cell.map((entry) => entry.employeeName).join(', ') : 'No placement';
+  const sunday = isSunday(day);
+
+  return (
+    <td
+      title={cellLabel}
+      className={`border-l border-line/40 px-0.5 py-1.5 text-center align-middle ${
+        sunday ? 'bg-paper/70' : ''
+      } ${marks && marks.high > 0 ? 'bg-rust-soft/50' : ''}`}
+    >
+      <div className="flex flex-wrap items-center justify-center gap-0.5">
+        {cell.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            disabled={!isAdmin}
+            title={
+              isAdmin
+                ? `${entry.employeeName} · ${entry.podName} · click to edit`
+                : `${entry.employeeName} · ${entry.podName}`
+            }
+            onClick={() => onEdit(entry)}
+            className={`inline-flex h-5 min-w-[1.4rem] items-center justify-center border border-line bg-paper px-1 font-mono text-[8px] text-ink ${
+              isAdmin ? 'hover:border-teal hover:text-teal-deep' : ''
+            }`}
+          >
+            {initials(entry.employeeName)}
+          </button>
+        ))}
+        {cell.length === 0 && (
+          <span className="font-mono text-[9px] text-ink-muted/40">·</span>
+        )}
+      </div>
+      {marks && marks.high + marks.low > 0 && (
+        <span
+          className={`mt-0.5 block font-mono text-[7px] uppercase tracking-[0.08em] ${
+            marks.high > 0 ? 'text-rust' : 'text-amber'
+          }`}
+        >
+          {marks.high > 0 ? 'High' : 'Low'}
+        </span>
+      )}
+    </td>
+  );
+});
+
 function PublishModal({
   month,
   conflictCount,
@@ -627,6 +679,9 @@ function PublishModal({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting || blocked) {
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {

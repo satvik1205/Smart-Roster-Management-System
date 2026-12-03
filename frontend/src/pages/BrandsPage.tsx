@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
-import { LoadingBlock, Modal, Notice, PageHeader, StatusTag } from '../components/ui';
+import { FieldError, LoadingBlock, Modal, Notice, PageHeader, StatusTag } from '../components/ui';
 import type { Assignment, Brand, BrandInput, Process } from '../types';
+import { SHORT_NAME_MAX_LENGTH, isBlank, serverFieldErrors, type FieldErrors } from '../lib/validation';
 
 interface BrandView {
   brand: Brand;
@@ -238,16 +239,31 @@ function CreateBrandModal({ onClose, onCreated }: { onClose: () => void; onCreat
   const [form, setForm] = useState<BrandInput>({ name: '', active: true });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    if (isBlank(form.name)) {
+      errors.name = 'Brand name is required';
+    } else if (form.name.trim().length > SHORT_NAME_MAX_LENGTH) {
+      errors.name = `Brand name must be at most ${SHORT_NAME_MAX_LENGTH} characters`;
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      await api.post<Brand>('/brands', form);
+      await api.post<Brand>('/brands', { ...form, name: form.name.trim() });
       onCreated();
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors(serverFieldErrors(submitError, ['name']));
     } finally {
       setSubmitting(false);
     }
@@ -279,10 +295,13 @@ function CreateBrandModal({ onClose, onCreated }: { onClose: () => void; onCreat
             id="brand-name"
             className="input"
             required
-            maxLength={80}
+            maxLength={SHORT_NAME_MAX_LENGTH}
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
+            aria-invalid={fieldErrors.name ? true : undefined}
+            aria-describedby={fieldErrors.name ? 'brand-name-error' : undefined}
           />
+          <div id="brand-name-error"><FieldError message={fieldErrors.name} /></div>
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-soft">
           <input

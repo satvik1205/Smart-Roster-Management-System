@@ -1,7 +1,56 @@
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '');
 const ACCESS_KEY = 'roster.accessToken';
 const REFRESH_KEY = 'roster.refreshToken';
+const SLOW_REQUEST_THRESHOLD_MS = 5000;
 export const AUTH_EXPIRED_EVENT = 'roster:auth-expired';
+export const SERVER_WAKE_EVENT = 'roster:server-wake';
+
+export interface ServerWakeDetail {
+  active: boolean;
+}
+
+let activeSlowRequests = 0;
+
+function emitServerWake(active: boolean): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  window.dispatchEvent(
+    new CustomEvent<ServerWakeDetail>(SERVER_WAKE_EVENT, { detail: { active } }),
+  );
+}
+
+/**
+ * Starts a five-second timer for a pending request. If the request is still in
+ * flight when the timer fires, the cold-start notice becomes visible until the
+ * last slow request settles.
+ */
+function watchSlowRequest(): () => void {
+  if (typeof window === 'undefined') {
+    return () => undefined;
+  }
+  let stopped = false;
+  let elapsed = false;
+  const timer = window.setTimeout(() => {
+    elapsed = true;
+    activeSlowRequests += 1;
+    emitServerWake(true);
+  }, SLOW_REQUEST_THRESHOLD_MS);
+
+  return () => {
+    if (stopped) {
+      return;
+    }
+    stopped = true;
+    window.clearTimeout(timer);
+    if (elapsed) {
+      activeSlowRequests = Math.max(0, activeSlowRequests - 1);
+      if (activeSlowRequests === 0) {
+        emitServerWake(false);
+      }
+    }
+  };
+}
 
 export class ApiError extends Error {
   status: number;
@@ -53,6 +102,7 @@ async function performRefresh(): Promise<boolean> {
   if (!refreshToken) {
     return false;
   }
+  const stopSlowWatch = watchSlowRequest();
   try {
     const response = await fetch(`${BASE_URL}/auth/refresh`, {
       method: 'POST',
@@ -67,6 +117,8 @@ async function performRefresh(): Promise<boolean> {
     return true;
   } catch {
     return false;
+  } finally {
+    stopSlowWatch();
   }
 }
 
@@ -108,12 +160,15 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     headers.set('Authorization', `Bearer ${accessToken}`);
   }
 
+  const stopSlowWatch = watchSlowRequest();
   let response: Response;
   try {
     response = await fetch(`${BASE_URL}${path}`, { ...options, headers });
   } catch {
+    stopSlowWatch();
     throw new ApiError(0, 'NETWORK_ERROR', 'Cannot reach the roster service. Check your connection.');
   }
+  stopSlowWatch();
 
   if (response.status === 401 && !isTokenPath && !options.skipAuth) {
     const refreshed = await refreshOnce();

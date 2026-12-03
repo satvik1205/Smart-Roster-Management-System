@@ -49,14 +49,25 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiError> handleConstraintViolation(ConstraintViolationException ex,
                                                               HttpServletRequest request) {
-        ApiError body = ApiError.of(400, "VALIDATION_ERROR", ex.getMessage(), request.getRequestURI());
+        Map<String, String> fields = new LinkedHashMap<>();
+        for (jakarta.validation.ConstraintViolation<?> violation : ex.getConstraintViolations()) {
+            String field = violation.getPropertyPath().toString();
+            int lastDot = field.lastIndexOf('.');
+            if (lastDot >= 0) {
+                field = field.substring(lastDot + 1);
+            }
+            fields.putIfAbsent(field.isBlank() ? "request" : field, violation.getMessage());
+        }
+        ApiError body = ApiError.validation(400, "VALIDATION_ERROR",
+                "Request validation failed", request.getRequestURI(), fields);
         return ResponseEntity.badRequest().body(body);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiError> handleUnreadable(HttpMessageNotReadableException ex,
                                                      HttpServletRequest request) {
-        ApiError body = ApiError.of(400, "BAD_REQUEST", "Malformed request body", request.getRequestURI());
+        ApiError body = ApiError.validation(400, "VALIDATION_ERROR",
+                "Malformed request body or invalid field value", request.getRequestURI(), Map.of());
         return ResponseEntity.badRequest().body(body);
     }
 

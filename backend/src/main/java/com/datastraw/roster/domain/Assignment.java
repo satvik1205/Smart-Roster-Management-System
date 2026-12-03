@@ -8,7 +8,11 @@ import lombok.Setter;
 @Entity
 @Table(name = "assignments", uniqueConstraints = @UniqueConstraint(
         name = "uk_assignment_emp_brand_process",
-        columnNames = {"employee_id", "brand_id", "process_id"}))
+        columnNames = {"employee_id", "brand_id", "process_id"}), indexes = {
+        @Index(name = "idx_assignment_brand", columnList = "brand_id"),
+        @Index(name = "idx_assignment_employee", columnList = "employee_id"),
+        @Index(name = "idx_assignment_brand_process", columnList = "brand_id, process_id")
+})
 @Getter
 @Setter
 @NoArgsConstructor

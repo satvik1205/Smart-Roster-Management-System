@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
-import { EmptyState, LoadingBlock, Modal, Notice, PageHeader, StatusTag } from '../components/ui';
+import { EmptyState, FieldError, LoadingBlock, Modal, Notice, PageHeader, StatusTag } from '../components/ui';
 import type {
   Assignment,
   Brand,
@@ -13,6 +13,16 @@ import type {
   Employee,
   Process,
 } from '../types';
+import {
+  HEADCOUNT_MAX,
+  HEADCOUNT_MIN,
+  SHORT_NAME_MAX_LENGTH,
+  isBlank,
+  isValidId,
+  isValidIntegerInRange,
+  serverFieldErrors,
+  type FieldErrors,
+} from '../lib/validation';
 
 export function BrandDetailPage() {
   const { id } = useParams();
@@ -554,15 +564,29 @@ function EditOperatingRulesModal({
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const processRules = rule.processRules.map((item) => ({
-      processId: item.processId,
-      minHeadcount: Number(counts[item.processId] ?? 0),
-    }));
-    if (processRules.some((item) => !Number.isInteger(item.minHeadcount) || item.minHeadcount < 0)) {
-      setError(new Error('Minimum headcount must be a whole number between 0 and 999.'));
+    if (submitting) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    if (!calendarType) {
+      errors.calendarType = 'Calendar type is required';
+    }
+    const processRules = rule.processRules.map((item, index) => {
+      const raw = counts[item.processId] ?? '';
+      const fieldKey = `processRules[${index}].minHeadcount`;
+      if (raw.trim() === '') {
+        errors[fieldKey] = 'Minimum headcount is required';
+      } else if (!isValidIntegerInRange(raw, HEADCOUNT_MIN, HEADCOUNT_MAX)) {
+        errors[fieldKey] = `Minimum headcount must be a whole number between ${HEADCOUNT_MIN} and ${HEADCOUNT_MAX}`;
+      }
+      return { processId: item.processId, minHeadcount: Number(raw) };
+    });
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
       return;
     }
     setSubmitting(true);
@@ -573,6 +597,7 @@ function EditOperatingRulesModal({
       onSaved();
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors((current) => ({ ...current, ...serverFieldErrors(submitError) }));
     } finally {
       setSubmitting(false);
     }
@@ -621,7 +646,9 @@ function EditOperatingRulesModal({
             </p>
           </div>
           <div className="divide-y divide-line/70">
-            {rule.processRules.map((processRule) => (
+            {rule.processRules.map((processRule, index) => {
+              const fieldKey = `processRules[${index}].minHeadcount`;
+              return (
               <div key={processRule.processId} className="flex items-center justify-between gap-4 px-4 py-3">
                 <label
                   htmlFor={`minimum-${processRule.processId}`}
@@ -629,19 +656,26 @@ function EditOperatingRulesModal({
                 >
                   {processRule.processName}
                 </label>
-                <input
-                  id={`minimum-${processRule.processId}`}
-                  type="number"
-                  min={0}
-                  max={999}
-                  className="input h-9 w-24 text-right font-mono"
-                  value={counts[processRule.processId] ?? '0'}
-                  onChange={(event) =>
-                    setCounts({ ...counts, [processRule.processId]: event.target.value })
-                  }
-                />
+                <div className="w-24">
+                  <input
+                    id={`minimum-${processRule.processId}`}
+                    type="number"
+                    min={HEADCOUNT_MIN}
+                    max={HEADCOUNT_MAX}
+                    step={1}
+                    required
+                    className="input h-9 w-24 text-right font-mono"
+                    value={counts[processRule.processId] ?? ''}
+                    onChange={(event) =>
+                      setCounts({ ...counts, [processRule.processId]: event.target.value })
+                    }
+                    aria-invalid={fieldErrors[fieldKey] ? true : undefined}
+                  />
+                  <FieldError message={fieldErrors[fieldKey]} />
+                </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </form>
@@ -661,16 +695,31 @@ function EditBrandModal({
   const [form, setForm] = useState<BrandInput>({ name: brand.name, active: brand.active });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    if (isBlank(form.name)) {
+      errors.name = 'Brand name is required';
+    } else if (form.name.trim().length > SHORT_NAME_MAX_LENGTH) {
+      errors.name = `Brand name must be at most ${SHORT_NAME_MAX_LENGTH} characters`;
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      await api.put<Brand>(`/brands/${brand.id}`, form);
+      await api.put<Brand>(`/brands/${brand.id}`, { ...form, name: form.name.trim() });
       onSaved();
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors(serverFieldErrors(submitError, ['name']));
     } finally {
       setSubmitting(false);
     }
@@ -702,10 +751,13 @@ function EditBrandModal({
             id="edit-brand-name"
             className="input"
             required
-            maxLength={80}
+            maxLength={SHORT_NAME_MAX_LENGTH}
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
+            aria-invalid={fieldErrors.name ? true : undefined}
+            aria-describedby={fieldErrors.name ? 'edit-brand-name-error' : undefined}
           />
+          <div id="edit-brand-name-error"><FieldError message={fieldErrors.name} /></div>
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-soft">
           <input
@@ -737,9 +789,27 @@ function AssignEmployeeModal({
   const [processId, setProcessId] = useState(processes[0]?.id ?? 0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    if (!isValidId(employeeId)) {
+      errors.employeeId = 'Employee is required';
+    }
+    if (!isValidId(processId)) {
+      errors.processId = 'Process is required';
+    }
+    if (!isValidId(brandId)) {
+      errors.brandId = 'Brand is required';
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -747,6 +817,7 @@ function AssignEmployeeModal({
       onCreated();
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors(serverFieldErrors(submitError, ['employeeId', 'brandId', 'processId']));
     } finally {
       setSubmitting(false);
     }
@@ -777,8 +848,10 @@ function AssignEmployeeModal({
           <select
             id="assign-employee"
             className="input"
+            required
             value={employeeId}
             onChange={(event) => setEmployeeId(Number(event.target.value))}
+            aria-invalid={fieldErrors.employeeId ? true : undefined}
           >
             {employees.map((employee) => (
               <option key={employee.id} value={employee.id}>
@@ -786,6 +859,7 @@ function AssignEmployeeModal({
               </option>
             ))}
           </select>
+          <div id="assign-employee-error"><FieldError message={fieldErrors.employeeId} /></div>
         </div>
         <div>
           <label className="label" htmlFor="assign-process">
@@ -794,8 +868,10 @@ function AssignEmployeeModal({
           <select
             id="assign-process"
             className="input"
+            required
             value={processId}
             onChange={(event) => setProcessId(Number(event.target.value))}
+            aria-invalid={fieldErrors.processId ? true : undefined}
           >
             {processes.map((process) => (
               <option key={process.id} value={process.id}>
@@ -803,6 +879,7 @@ function AssignEmployeeModal({
               </option>
             ))}
           </select>
+          <div id="assign-process-error"><FieldError message={fieldErrors.processId} /></div>
         </div>
         {employees.length === 0 && (
           <EmptyState

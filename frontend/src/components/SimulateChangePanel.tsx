@@ -8,7 +8,8 @@ import type {
   RosterEditResult,
   RosterEntry,
 } from '../types';
-import { EmptyState, Notice } from './ui';
+import { EmptyState, FieldError, Notice } from './ui';
+import { OVERRIDE_REASON_MAX_LENGTH, isValidDateRange, isValidIsoDate, isValidId, type FieldErrors } from '../lib/validation';
 
 type SimulationMode = 'ABSENCE' | 'REASSIGNMENT';
 
@@ -42,6 +43,7 @@ export function SimulateChangePanel({
   const [applyingKey, setApplyingKey] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   useEffect(() => {
     setStartDate(days[0]);
@@ -114,6 +116,35 @@ export function SimulateChangePanel({
 
   async function simulate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (simulating) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    if (mode === 'ABSENCE') {
+      if (!isValidId(employeeId)) {
+        errors.employeeId = 'Employee is required';
+      }
+      if (!isValidIsoDate(startDate)) {
+        errors.startDate = 'Enter a valid start date';
+      }
+      if (!isValidIsoDate(endDate)) {
+        errors.endDate = 'Enter a valid end date';
+      }
+      if (!errors.startDate && !errors.endDate && !isValidDateRange(startDate, endDate)) {
+        errors.endDate = 'The end date must be on or after the start date';
+      }
+    } else {
+      if (!isValidId(entryId)) {
+        errors.entryId = 'Roster entry is required';
+      }
+      if (!isValidId(proposedEmployeeId)) {
+        errors.proposedEmployeeId = 'Proposed employee is required';
+      }
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
     setSimulating(true);
     setError(null);
     setNotice(null);
@@ -136,8 +167,15 @@ export function SimulateChangePanel({
   }
 
   async function applyBackup(entryToEdit: number, backupEmployeeId: number, key: string) {
+    if (applyingKey !== null) {
+      return;
+    }
     if (!reason.trim()) {
       setError(new Error('Enter an override reason before assigning a backup.'));
+      return;
+    }
+    if (reason.trim().length > OVERRIDE_REASON_MAX_LENGTH) {
+      setError(new Error(`Override reason must be at most ${OVERRIDE_REASON_MAX_LENGTH} characters.`));
       return;
     }
     setApplyingKey(key);
@@ -219,7 +257,7 @@ export function SimulateChangePanel({
                   className="input"
                   required
                   value={employeeId}
-                  onChange={(event) => setEmployeeId(Number(event.target.value))}
+                  onChange={(event) => setEmployeeId(event.target.value === '' ? '' : Number(event.target.value))}
                 >
                   <option value="">Select an employee</option>
                   {employees.map((employee) => (
@@ -228,6 +266,7 @@ export function SimulateChangePanel({
                     </option>
                   ))}
                 </select>
+                <FieldError message={fieldErrors.employeeId} />
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
@@ -242,6 +281,7 @@ export function SimulateChangePanel({
                     value={startDate}
                     onChange={(event) => setStartDate(event.target.value)}
                   />
+                  <FieldError message={fieldErrors.startDate} />
                 </div>
                 <div>
                   <label className="label" htmlFor="simulate-end">
@@ -256,6 +296,7 @@ export function SimulateChangePanel({
                     value={endDate}
                     onChange={(event) => setEndDate(event.target.value)}
                   />
+                  <FieldError message={fieldErrors.endDate} />
                 </div>
               </div>
             </>
@@ -271,7 +312,7 @@ export function SimulateChangePanel({
                   required
                   value={entryId}
                   onChange={(event) => {
-                    setEntryId(Number(event.target.value));
+                    setEntryId(event.target.value === '' ? '' : Number(event.target.value));
                     setProposedEmployeeId('');
                   }}
                 >
@@ -283,6 +324,7 @@ export function SimulateChangePanel({
                     </option>
                   ))}
                 </select>
+                <FieldError message={fieldErrors.entryId} />
               </div>
               <div>
                 <label className="label" htmlFor="simulate-proposed">
@@ -294,7 +336,7 @@ export function SimulateChangePanel({
                   required
                   disabled={!selectedEntry}
                   value={proposedEmployeeId}
-                  onChange={(event) => setProposedEmployeeId(Number(event.target.value))}
+                  onChange={(event) => setProposedEmployeeId(event.target.value === '' ? '' : Number(event.target.value))}
                 >
                   <option value="">
                     {selectedEntry ? 'Select a teammate' : 'Select an entry first'}
@@ -305,6 +347,7 @@ export function SimulateChangePanel({
                     </option>
                   ))}
                 </select>
+                <FieldError message={fieldErrors.proposedEmployeeId} />
               </div>
             </>
           )}
@@ -331,7 +374,7 @@ export function SimulateChangePanel({
               <input
                 id="simulate-reason"
                 className="input"
-                maxLength={500}
+                maxLength={OVERRIDE_REASON_MAX_LENGTH}
                 placeholder="Required before applying a backup"
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
@@ -474,3 +517,4 @@ function Metric({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
+

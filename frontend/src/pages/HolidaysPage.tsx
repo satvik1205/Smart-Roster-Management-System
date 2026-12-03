@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
-import { LoadingBlock, Modal, Notice, PageHeader } from '../components/ui';
+import { FieldError, LoadingBlock, Modal, Notice, PageHeader } from '../components/ui';
 import type { PublicHoliday, PublicHolidayInput } from '../types';
+import { HOLIDAY_NAME_MAX_LENGTH, isBlank, isValidIsoDate, serverFieldErrors, type FieldErrors } from '../lib/validation';
 
 function todayIso(): string {
   const now = new Date();
@@ -298,20 +299,39 @@ function HolidayModal({
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    if (isBlank(form.name)) {
+      errors.name = 'Holiday name is required';
+    } else if (form.name.trim().length > HOLIDAY_NAME_MAX_LENGTH) {
+      errors.name = `Holiday name must be at most ${HOLIDAY_NAME_MAX_LENGTH} characters`;
+    }
+    if (isBlank(form.date) || !isValidIsoDate(form.date)) {
+      errors.date = 'Enter a valid date';
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
     setSubmitting(true);
     setError(null);
+    const payload: PublicHolidayInput = { name: form.name.trim(), date: form.date };
     try {
       if (holiday) {
-        await api.put<PublicHoliday>(`/public-holidays/${holiday.id}`, form);
+        await api.put<PublicHoliday>(`/public-holidays/${holiday.id}`, payload);
       } else {
-        await api.post<PublicHoliday>('/public-holidays', form);
+        await api.post<PublicHoliday>('/public-holidays', payload);
       }
       onSaved();
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors(serverFieldErrors(submitError, ['name', 'date']));
     } finally {
       setSubmitting(false);
     }
@@ -348,10 +368,13 @@ function HolidayModal({
             id="holiday-name"
             className="input"
             required
-            maxLength={120}
+            maxLength={HOLIDAY_NAME_MAX_LENGTH}
             value={form.name}
             onChange={(event) => setForm({ ...form, name: event.target.value })}
+            aria-invalid={fieldErrors.name ? true : undefined}
+            aria-describedby={fieldErrors.name ? 'holiday-name-error' : undefined}
           />
+          <div id="holiday-name-error"><FieldError message={fieldErrors.name} /></div>
         </div>
         <div>
           <label className="label" htmlFor="holiday-date">
@@ -364,7 +387,10 @@ function HolidayModal({
             required
             value={form.date}
             onChange={(event) => setForm({ ...form, date: event.target.value })}
+            aria-invalid={fieldErrors.date ? true : undefined}
+            aria-describedby={fieldErrors.date ? 'holiday-date-error' : undefined}
           />
+          <div id="holiday-date-error"><FieldError message={fieldErrors.date} /></div>
         </div>
         <p className="text-sm leading-6 text-ink-muted">
           Publishing a date that already exists returns a 409 from the API. Edit the existing record

@@ -36,5 +36,6 @@ RUN chown -R spring:spring /app
 USER spring
 EXPOSE 8080
 
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0"
+# Render free tier has limited memory; keep heap small and always bind to $PORT.
+ENV JAVA_OPTS="-Xmx350m -Xss512k -XX:MaxRAMPercentage=75.0"
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -Dserver.port=${PORT:-8080} -jar /app/app.jar"]

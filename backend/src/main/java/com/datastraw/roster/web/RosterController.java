@@ -108,7 +108,7 @@ public class RosterController {
     @PostMapping("/{year}/{month}/simulate-change")
     public RosterChangeSimulationDto simulateChange(
             @PathVariable int year, @PathVariable int month,
-            @RequestBody RosterSimulateChangeRequest request,
+            @Valid @RequestBody RosterSimulateChangeRequest request,
             @AuthenticationPrincipal AuthPrincipal current) {
         return simulateChangeService.simulate(year, month, request, current);
     }

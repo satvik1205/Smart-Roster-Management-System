@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Notice } from '../components/ui';
+import { FieldError, Notice } from '../components/ui';
+import { isBlank, isValidEmail, serverFieldErrors, type FieldErrors } from '../lib/validation';
 
 const demoAccounts = [
   { label: 'Admin', email: 'admin@datastraw.test', password: 'Admin@123' },
@@ -18,6 +19,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   if (!loading && user) {
     const home =
@@ -29,10 +31,27 @@ export function LoginPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
+    const errors: FieldErrors = {};
+    const trimmedEmail = email.trim();
+    if (isBlank(trimmedEmail)) {
+      errors.email = 'Email is required';
+    } else if (!isValidEmail(trimmedEmail)) {
+      errors.email = 'Enter a valid email address';
+    }
+    if (isBlank(password)) {
+      errors.password = 'Password is required';
+    }
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      const signedIn = await login(email.trim(), password);
+      const signedIn = await login(trimmedEmail, password);
       const fallback =
         signedIn.role === 'EMPLOYEE' && signedIn.employeeId
           ? `/employees/${signedIn.employeeId}`
@@ -40,6 +59,10 @@ export function LoginPage() {
       navigate(from ?? fallback, { replace: true });
     } catch (loginError) {
       setError(loginError);
+      setFieldErrors((current) => ({
+        ...current,
+        ...serverFieldErrors(loginError, ['email', 'password']),
+      }));
     } finally {
       setSubmitting(false);
     }
@@ -143,8 +166,10 @@ export function LoginPage() {
                 placeholder="name@datastraw.test"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                aria-invalid={error ? true : undefined}
+                aria-invalid={fieldErrors.email ? true : undefined}
+                aria-describedby={fieldErrors.email ? 'email-error' : undefined}
               />
+              <div id="email-error"><FieldError message={fieldErrors.email} /></div>
             </div>
 
             <div>
@@ -171,8 +196,10 @@ export function LoginPage() {
                 placeholder="Enter password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                aria-invalid={error ? true : undefined}
+                aria-invalid={fieldErrors.password ? true : undefined}
+                aria-describedby={fieldErrors.password ? 'password-error' : undefined}
               />
+              <div id="password-error"><FieldError message={fieldErrors.password} /></div>
             </div>
 
             <button type="submit" className="btn-primary w-full" disabled={submitting}>

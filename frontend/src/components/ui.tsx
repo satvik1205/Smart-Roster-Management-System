@@ -33,6 +33,17 @@ export function PageHeader({
   );
 }
 
+export function FieldError({ message }: { message?: string | null }) {
+  if (!message) {
+    return null;
+  }
+  return (
+    <p role="alert" className="mt-1 text-xs leading-4 text-rust">
+      {message}
+    </p>
+  );
+}
+
 export function Notice({ error, message }: { error?: unknown; message?: string | null }) {
   if (!error && !message) {
     return null;

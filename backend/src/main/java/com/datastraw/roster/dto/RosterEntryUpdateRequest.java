@@ -2,6 +2,7 @@ package com.datastraw.roster.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -10,10 +11,13 @@ import jakarta.validation.constraints.Size;
  */
 public record RosterEntryUpdateRequest(
         @NotNull(message = "An employee must be selected")
+        @Positive(message = "An employee must be selected")
         Long employeeId,
 
+        @Positive(message = "Brand is invalid")
         Long brandId,
 
+        @Positive(message = "Process is invalid")
         Long processId,
 
         @NotBlank(message = "An override reason is required")

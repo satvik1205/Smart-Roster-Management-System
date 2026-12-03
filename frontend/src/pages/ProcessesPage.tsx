@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api } from '../api/apiClient';
 import { useAuth } from '../context/AuthContext';
-import { LoadingBlock, Modal, Notice, PageHeader } from '../components/ui';
+import { FieldError, LoadingBlock, Modal, Notice, PageHeader } from '../components/ui';
 import type { Assignment, Process, ProcessName } from '../types';
+import { serverFieldErrors, type FieldErrors } from '../lib/validation';
 
 const processDescriptions: Record<ProcessName, string> = {
   CS: 'Customer support',
@@ -196,9 +197,18 @@ function CreateProcessModal({
   const [name, setName] = useState<ProcessName>(missing[0] ?? 'CS');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) {
+      return;
+    }
+    const valid = canonicalProcesses.includes(name) && missing.includes(name);
+    setFieldErrors(valid ? {} : { name: 'Select a process to add' });
+    if (!valid) {
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -206,6 +216,7 @@ function CreateProcessModal({
       onCreated();
     } catch (submitError) {
       setError(submitError);
+      setFieldErrors(serverFieldErrors(submitError, ['name']));
     } finally {
       setSubmitting(false);
     }
@@ -236,8 +247,10 @@ function CreateProcessModal({
           <select
             id="process-name"
             className="input"
+            required
             value={name}
             onChange={(event) => setName(event.target.value as ProcessName)}
+            aria-invalid={fieldErrors.name ? true : undefined}
           >
             {missing.map((option) => (
               <option key={option} value={option}>
@@ -245,6 +258,7 @@ function CreateProcessModal({
               </option>
             ))}
           </select>
+          <div id="process-name-error"><FieldError message={fieldErrors.name} /></div>
         </div>
         <p className="text-sm leading-6 text-ink-muted">
           All five canonical processes may already exist. In that case the API returns a conflict

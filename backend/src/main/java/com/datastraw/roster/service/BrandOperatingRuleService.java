@@ -38,7 +38,7 @@ public class BrandOperatingRuleService {
     public BrandOperatingRuleDto get(Long brandId, AuthPrincipal current) {
         accessGuard.requireAuthenticated(current);
         Brand brand = findBrand(brandId);
-        BrandOperatingRule rule = ruleRepository.findByBrandId(brandId).orElse(null);
+        BrandOperatingRule rule = ruleRepository.findDetailedByBrandId(brandId).orElse(null);
         return toDto(brand, rule);
     }
 
@@ -50,7 +50,7 @@ public class BrandOperatingRuleService {
         List<ProcessEntity> processes = processRepository.findAll(Sort.by(Sort.Direction.ASC, "name"));
         Map<Long, Integer> requested = validateRules(request.processRules(), processes);
 
-        BrandOperatingRule rule = ruleRepository.findByBrandId(brandId)
+        BrandOperatingRule rule = ruleRepository.findDetailedByBrandId(brandId)
                 .orElseGet(() -> new BrandOperatingRule(brand, request.calendarType()));
         rule.setCalendarType(request.calendarType());
 
