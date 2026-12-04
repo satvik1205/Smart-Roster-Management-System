@@ -289,7 +289,9 @@ Generated entries keep them null. Every manual edit writes both, so the grid can
 The log is append-only. There is no update or delete endpoint. Edits reject a target
 employee who is inactive or not assigned to the target brand/process
 (`EMPLOYEE_NOT_ELIGIBLE`), require brand and process together (`INVALID_TARGET_SLOT`),
-and reject a busy employee with `409 ROSTER_DOUBLE_BOOKED`. Dates cannot move.
+and require an override reason. An explicit override removes the employee's other
+entry on that date, keeping a single booking; without a reason the request fails
+validation before any write. Dates cannot move.
 
 Views read stored entries; they do not generate on the fly. The pod view filters
 members and entries by pod and is scoped by `requirePodRead`. Brand and process views
@@ -565,7 +567,7 @@ than silently stealing a lead.
   double booking), `SimulateChangeIT` (correct affected slots and backups, nothing
   persisted), `PublishedEditIT` (non-admin edit on a published month = 403) and
   `LeaveApprovalIT` (only scheduled dates in the range are revalidated).
-- The suite currently reports 83 tests, 0 failures.
+- The suite currently reports 97 tests, 0 failures.
 
 ---
 

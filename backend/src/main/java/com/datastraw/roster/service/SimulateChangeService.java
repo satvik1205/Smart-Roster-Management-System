@@ -107,12 +107,13 @@ public class SimulateChangeService {
                 throw ApiException.badRequest("EMPLOYEE_NOT_ELIGIBLE",
                         "The proposed employee is not assigned to this brand and process");
             }
-            if (entryRepository.existsByEmployeeIdAndWorkDateAndIdNot(
-                    proposed.getId(), entry.getWorkDate(), entry.getId())) {
-                throw ApiException.conflict("ROSTER_DOUBLE_BOOKED",
-                        "The proposed employee is already booked on this date");
-            }
+            List<RosterEntry> displaced = simulated.stream()
+                    .filter(candidate -> candidate.getEmployee().getId().equals(proposed.getId()))
+                    .filter(candidate -> candidate.getWorkDate().equals(entry.getWorkDate()))
+                    .filter(candidate -> !candidate.getId().equals(entry.getId()))
+                    .toList();
 
+            simulated.removeAll(displaced);
             simulated.remove(entry);
             simulated.add(new RosterEntry(proposed, entry.getBrand(), entry.getProcess(),
                     entry.getWorkDate(), entry.isPublished(), entry.getGeneratedAt()));
@@ -121,11 +122,17 @@ public class SimulateChangeService {
             employeeName = proposed.getName();
             startDate = entry.getWorkDate();
             endDate = entry.getWorkDate();
-            affectedEntries = 1;
+            affectedEntries = 1 + displaced.size();
             SlotKey key = slotKey(entry);
             affectedKeys.add(key);
             impactedEntryIds.computeIfAbsent(key, ignored -> new ArrayList<>())
                     .add(entry.getId());
+            for (RosterEntry removed : displaced) {
+                SlotKey removedKey = slotKey(removed);
+                affectedKeys.add(removedKey);
+                impactedEntryIds.computeIfAbsent(removedKey, ignored -> new ArrayList<>())
+                        .add(removed.getId());
+            }
         } else {
             if (request.employeeId() == null || request.startDate() == null
                     || request.endDate() == null) {

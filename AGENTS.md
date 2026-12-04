@@ -222,7 +222,9 @@ guard method and tests rather than inlining role checks in a controller.
   `overrideReason`/`lastEditedAt`/`lastEditedBy` on the entry, appends an immutable
   `RosterEditLog`, then calls `recomputeDates` for the affected dates. Inactive or
   unassigned targets return `400 EMPLOYEE_NOT_ELIGIBLE`; partial slot moves return
-  `400 INVALID_TARGET_SLOT`; a booked employee returns `409 ROSTER_DOUBLE_BOOKED`.
+  `400 INVALID_TARGET_SLOT`; an explicit override removes the employee's other
+  assignment on that date so they are booked once. Without a reason the request
+  fails validation before any write.
 - Simulation is read-only: absence (`employeeId` + dates) or reassignment (`entryId`
   + `proposedEmployeeId`) builds an in-memory booking map, recomputes conflicts and
   returns affected slots plus backups without persisting. Applying a backup is a real
@@ -337,7 +339,7 @@ loops casually.
 - Run the full suite before reporting success: `.\mvnw.cmd test` (Windows) or
   `./mvnw test`.
 - Run `npm run build` after frontend changes. A passing dev server is not enough.
-- Current reference result: 83 tests, 0 failures.
+- Current reference result: 97 tests, 0 failures.
 
 ---
 

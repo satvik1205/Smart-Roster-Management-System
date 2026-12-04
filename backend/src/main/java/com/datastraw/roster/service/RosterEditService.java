@@ -90,17 +90,23 @@ public class RosterEditService {
             throw ApiException.badRequest("EMPLOYEE_NOT_ELIGIBLE",
                     "The selected employee is not assigned to this brand and process");
         }
-        if (entryRepository.existsByEmployeeIdAndWorkDateAndIdNot(
-                employee.getId(), entry.getWorkDate(), entry.getId())) {
+        String overrideReason = request.overrideReason() == null
+                ? "" : request.overrideReason().trim();
+        List<RosterEntry> conflictingEntries = entryRepository
+                .findAllByEmployeeIdAndWorkDateAndIdNot(
+                        employee.getId(), entry.getWorkDate(), entry.getId());
+        if (!conflictingEntries.isEmpty() && overrideReason.isEmpty()) {
             throw ApiException.conflict("ROSTER_DOUBLE_BOOKED",
                     "The selected employee is already booked on this date");
         }
-
-        String overrideReason = request.overrideReason().trim();
         if (overrideReason.isEmpty()) {
             throw ApiException.badRequest("VALIDATION_ERROR",
                     "An override reason is required for manual roster edits");
         }
+
+        // An explicit override is authoritative: keep the edited slot and remove
+        // the employee's other assignment on that date so they are booked once.
+        entryRepository.deleteAll(conflictingEntries);
 
         YearMonth period = YearMonth.from(entry.getWorkDate());
         RosterContext context = contextLoader.load(period);

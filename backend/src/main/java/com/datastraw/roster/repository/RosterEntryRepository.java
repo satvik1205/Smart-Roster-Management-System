@@ -22,6 +22,10 @@ public interface RosterEntryRepository extends JpaRepository<RosterEntry, Long> 
 
     boolean existsByEmployeeIdAndWorkDateAndIdNot(Long employeeId, LocalDate workDate, Long id);
 
+    @EntityGraph(attributePaths = {"employee", "employee.pod", "brand", "process"})
+    List<RosterEntry> findAllByEmployeeIdAndWorkDateAndIdNot(Long employeeId, LocalDate workDate,
+                                                             Long id);
+
     boolean existsByBrandIdAndProcessIdAndWorkDate(Long brandId, Long processId, LocalDate workDate);
 
     @EntityGraph(attributePaths = {"employee", "employee.pod", "brand", "process"})

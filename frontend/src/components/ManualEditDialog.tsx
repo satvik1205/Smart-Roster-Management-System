@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { api } from '../api/apiClient';
+import { api, ApiError } from '../api/apiClient';
 import { formatDay, initials, pluralize } from '../lib/roster';
 import type {
   Assignment,
@@ -119,6 +119,9 @@ export function ManualEditDialog({
       return;
     }
     const errors: FieldErrors = {};
+    if (!changed) {
+      errors.employeeId = 'Select a different employee before saving';
+    }
     if (!isValidId(employeeId)) {
       errors.employeeId = 'An employee must be selected';
     }
@@ -141,7 +144,22 @@ export function ManualEditDialog({
       onSaved(result);
     } catch (submitError) {
       setError(submitError);
-      setFieldErrors(serverFieldErrors(submitError, ['employeeId', 'overrideReason', 'brandId', 'processId']));
+      const mapped = serverFieldErrors(submitError, [
+        'employeeId',
+        'overrideReason',
+        'brandId',
+        'processId',
+      ]);
+      if (submitError instanceof ApiError) {
+        if (
+          submitError.code === 'ROSTER_DOUBLE_BOOKED' ||
+          submitError.code === 'EMPLOYEE_NOT_ELIGIBLE' ||
+          submitError.code === 'INVALID_TARGET_SLOT'
+        ) {
+          mapped.employeeId = submitError.message;
+        }
+      }
+      setFieldErrors(mapped);
     } finally {
       setSubmitting(false);
     }
@@ -170,7 +188,7 @@ export function ManualEditDialog({
               type="submit"
               form="manual-edit-form"
               className="btn-primary"
-              disabled={submitting || loading || !changed}
+              disabled={submitting || loading}
             >
               {submitting ? 'Saving edit' : 'Save edit'}
             </button>
@@ -215,8 +233,15 @@ export function ManualEditDialog({
               id="manual-edit-employee"
               className="input"
               value={employeeId}
+              aria-invalid={fieldErrors.employeeId ? true : undefined}
               onChange={(event) => {
                 setEmployeeId(Number(event.target.value));
+                setFieldErrors((current) => {
+                  const next = { ...current };
+                  delete next.employeeId;
+                  return next;
+                });
+                setError(null);
                 setSimulation(null);
               }}
             >
@@ -226,6 +251,7 @@ export function ManualEditDialog({
                 </option>
               ))}
             </select>
+            <FieldError message={fieldErrors.employeeId} />
             <p className="mt-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-ink-muted">
               {eligible.length} eligible {pluralize(eligible.length, 'employee')} assigned to this
               slot · target stays {entry.brandName} / {entry.processName}

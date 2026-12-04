@@ -15,6 +15,7 @@ import java.util.Map;
 
 import static org.hamcrest.Matchers.greaterThan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -95,6 +96,73 @@ class ManualEditIT extends Phase4TestSupport {
         assertEquals(mover.getId(), log.getPreviousEmployeeId());
         assertEquals(targetC.getId(), log.getNewEmployeeId());
         assertEquals("admin@datastraw.test", log.getEditedByEmail());
+    }
+
+    @Test
+    void adminCanOverrideDoubleBookingWithReason() throws Exception {
+        Brand source = newBrand("P4 Override Source");
+        Brand other = newBrand("P4 Override Other");
+        Employee sourceEmployee = newEmployee("p4overrideA", "P4 Override A");
+        Employee target = newEmployee("p4overrideB", "P4 Override B");
+        Employee otherEmployee = newEmployee("p4overrideC", "P4 Override C");
+        assign(sourceEmployee, source, ProcessType.CS);
+        assign(target, source, ProcessType.CS);
+        assign(target, other, ProcessType.CS);
+        assign(otherEmployee, other, ProcessType.CS);
+        configure(source, CalendarType.DAYS_365, Map.of(ProcessType.CS, 1));
+        configure(other, CalendarType.DAYS_365, Map.of(ProcessType.CS, 1));
+
+        JsonNode month = generate(YEAR, MONTH);
+        JsonNode sourceEntry = null;
+        JsonNode displacedEntry = null;
+        String editDate = null;
+        for (LocalDate date = LocalDate.of(YEAR, MONTH, 1);
+             date.getMonthValue() == MONTH; date = date.plusDays(1)) {
+            String key = date.toString();
+            JsonNode candidate = findEntry(month, "P4 Override Source", key, sourceEmployee.getId());
+            JsonNode bookedElsewhere = findEntry(month, "P4 Override Other", key, target.getId());
+            if (candidate != null && bookedElsewhere != null) {
+                sourceEntry = candidate;
+                displacedEntry = bookedElsewhere;
+                editDate = key;
+                break;
+            }
+        }
+        assertNotNull(sourceEntry,
+                "Expected a date where the source employee is scheduled and the target is booked elsewhere");
+        assertNotNull(displacedEntry,
+                "Expected the target employee to have an existing assignment on that date");
+        assertNotNull(editDate);
+
+        long sourceEntryId = sourceEntry.get("id").asLong();
+        long displacedEntryId = displacedEntry.get("id").asLong();
+        String reason = "Admin override: consolidate to one slot";
+
+        var body = editBody(target.getId(), reason);
+        mockMvc.perform(patch("/api/v1/rosters/entries/" + sourceEntryId)
+                        .header("Authorization", "Bearer " + adminToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.entry.employeeId").value(target.getId()))
+                .andExpect(jsonPath("$.entry.overrideReason").value(reason));
+
+        assertTrue(rosterEntryRepository.existsById(sourceEntryId));
+        assertFalse(rosterEntryRepository.existsById(displacedEntryId),
+                "The employee's previous assignment on that date should be removed");
+
+        var targetEntries = rosterEntryRepository.findAllByEmployeeIdAndWorkDateBetween(
+                target.getId(), LocalDate.parse(editDate), LocalDate.parse(editDate));
+        assertEquals(1, targetEntries.size(),
+                "The overriding employee should be booked exactly once on that date");
+        assertEquals(sourceEntryId, targetEntries.get(0).getId());
+
+        List<RosterEditLog> logs = rosterEditLogRepository
+                .findAllByEntryIdOrderByEditedAtDesc(sourceEntryId);
+        assertEquals(1, logs.size());
+        assertEquals(reason, logs.get(0).getOverrideReason());
+        assertEquals(sourceEmployee.getId(), logs.get(0).getPreviousEmployeeId());
+        assertEquals(target.getId(), logs.get(0).getNewEmployeeId());
     }
 
     @Test

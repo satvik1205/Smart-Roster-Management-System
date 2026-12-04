@@ -503,7 +503,7 @@ All paths are prefixed with `/api/v1`. Every endpoint except login/refresh requi
 | GET | `/rosters/{year}/{month}/brands/{brandId}` | Authenticated | 200 brand view, 404 |
 | GET | `/rosters/{year}/{month}/processes/{processId}` | Authenticated | 200 process view, 404 |
 | GET | `/employees/{id}/schedule?start=YYYY-MM-DD` | Self / own pod / admin | 200 seven-day schedule, 403, 404 |
-| PATCH | `/rosters/entries/{entryId}` | Admin | 200 edited entry + conflicts, 400 `INVALID_TARGET_SLOT` / `EMPLOYEE_NOT_ELIGIBLE` / `VALIDATION_ERROR`, 404, 409 `ROSTER_DOUBLE_BOOKED` |
+| PATCH | `/rosters/entries/{entryId}` | Admin | 200 edited entry + conflicts, 400 `INVALID_TARGET_SLOT` / `EMPLOYEE_NOT_ELIGIBLE` / `VALIDATION_ERROR`, 404 |
 | POST | `/rosters/{year}/{month}/simulate-change` | Admin | 200 impact preview (not persisted), 400 `INVALID_SIMULATION` / `INVALID_DATE_RANGE` |
 | POST | `/leaves/{id}/approve` | Admin / own pod lead | 200 approval + revalidated dates, 403, 404, 409 `LEAVE_ALREADY_DECIDED` |
 
@@ -600,7 +600,7 @@ Coverage includes `AuthServiceTest`, `AuthControllerIT`, `EmployeeControllerIT`,
 `PodIdorIT`, `ManualEditIT`, `SimulateChangeIT`, `PublishedEditIT` and
 `LeaveApprovalIT`.
 
-Expected result: **83 tests, 0 failures**.
+Expected result: **97 tests, 0 failures**.
 
 Frontend verification:
 
@@ -694,7 +694,8 @@ classifies them as `NO_AVAILABLE_EMPLOYEE`, `INSUFFICIENT_COVERAGE`, `OVERLAP`,
 panel with suggested backups, and a coverage report. Inline fixes are deliberately
 narrow: only coverage conflicts, only a currently suggested backup, and a booked
 employee returns `409 ROSTER_DOUBLE_BOOKED`. Admins can move a placement through
-the audited manual-edit flow, but the target must still be active and assigned.
+the audited manual-edit flow, but the target must still be active and assigned; an
+explicit override removes any other booking for that employee on the same date.
 Publishing remains blocked by HIGH conflicts unless the admin explicitly overrides,
 which keeps the final decision visible and accountable.
 
@@ -775,7 +776,7 @@ disable preview deployments. Never use `*`.
 - [ ] Demo account `admin@datastraw.test` / `Admin@123` works on the live URL.
 - [ ] `DEMO_SCRIPT.md` rehearsed and recorded as a 3-5 minute walkthrough.
 - [ ] All eight [Tell Us How You Think](#tell-us-how-you-think) answers reviewed.
-- [ ] `./mvnw test` green (83 tests, 0 failures) on the submission commit.
+- [ ] `./mvnw test` green (97 tests, 0 failures) on the submission commit.
 - [ ] `npm run build` green on the submission commit.
 - [ ] Final frontend, backend, repository and LinkedIn URLs pasted into the table
       above and into the submission email.
