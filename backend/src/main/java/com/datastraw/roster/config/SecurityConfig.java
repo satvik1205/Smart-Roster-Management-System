@@ -51,6 +51,7 @@ public class SecurityConfig {
                         .accessDeniedHandler((request, response, ex) ->
                                 writeError(request, response, 403, "ACCESS_DENIED", "Access denied")))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
@@ -79,19 +80,19 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         List<String> origins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
+                .map(origin -> origin.endsWith("/") ? origin.substring(0, origin.length() - 1) : origin)
                 .filter(origin -> !origin.isEmpty())
                 .toList();
 
         boolean wildcard = origins.stream().anyMatch("*"::equals);
         if (wildcard) {
-            // Bearer-token auth only; cookies are not used. Allow any origin for
-            // emergency testing without sending credentials (Spring forbids "*" + credentials).
+            // "*" only works with credentials through allowedOriginPatterns; Spring
+            // rejects a literal "*" in allowedOrigins when credentials are enabled.
             configuration.setAllowedOriginPatterns(List.of("*"));
-            configuration.setAllowCredentials(false);
         } else {
             configuration.setAllowedOrigins(origins);
-            configuration.setAllowCredentials(true);
         }
+        configuration.setAllowCredentials(true);
 
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
