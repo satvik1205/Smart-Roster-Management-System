@@ -567,7 +567,7 @@ than silently stealing a lead.
   double booking), `SimulateChangeIT` (correct affected slots and backups, nothing
   persisted), `PublishedEditIT` (non-admin edit on a published month = 403) and
   `LeaveApprovalIT` (only scheduled dates in the range are revalidated).
-- The suite currently reports 97 tests, 0 failures.
+- The suite currently reports 98 tests, 0 failures.
 
 ---
 

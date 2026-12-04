@@ -38,6 +38,17 @@ class AuthControllerIT extends BaseIntegrationTest {
     }
 
     @Test
+    void rootAndHealthChecksArePublic() throws Exception {
+        mockMvc.perform(get("/"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"));
+
+        mockMvc.perform(get("/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"));
+    }
+
+    @Test
     void loginPreflightIsAllowedWithoutAuthentication() throws Exception {
         mockMvc.perform(options("/api/v1/auth/login")
                         .header(HttpHeaders.ORIGIN, "http://localhost:5173")

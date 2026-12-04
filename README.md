@@ -456,6 +456,7 @@ All paths are prefixed with `/api/v1`. Every endpoint except login/refresh requi
 
 | Method | Path | Access | Result |
 | --- | --- | --- | --- |
+| GET / HEAD | `/`, `/health` | Public | 200 `{"status":"ok"}` for uptime monitors |
 | POST | `/auth/login` | Public | 200 session, 401 bad credentials/disabled |
 | POST | `/auth/refresh` | Public, valid refresh token | 200 rotated session |
 | GET | `/auth/me` | Authenticated | 200 current user |
@@ -600,7 +601,7 @@ Coverage includes `AuthServiceTest`, `AuthControllerIT`, `EmployeeControllerIT`,
 `PodIdorIT`, `ManualEditIT`, `SimulateChangeIT`, `PublishedEditIT` and
 `LeaveApprovalIT`.
 
-Expected result: **97 tests, 0 failures**.
+Expected result: **98 tests, 0 failures**.
 
 Frontend verification:
 
@@ -776,7 +777,7 @@ disable preview deployments. Never use `*`.
 - [ ] Demo account `admin@datastraw.test` / `Admin@123` works on the live URL.
 - [ ] `DEMO_SCRIPT.md` rehearsed and recorded as a 3-5 minute walkthrough.
 - [ ] All eight [Tell Us How You Think](#tell-us-how-you-think) answers reviewed.
-- [ ] `./mvnw test` green (97 tests, 0 failures) on the submission commit.
+- [ ] `./mvnw test` green (98 tests, 0 failures) on the submission commit.
 - [ ] `npm run build` green on the submission commit.
 - [ ] Final frontend, backend, repository and LinkedIn URLs pasted into the table
       above and into the submission email.

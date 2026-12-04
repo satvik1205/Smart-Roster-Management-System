@@ -339,7 +339,7 @@ loops casually.
 - Run the full suite before reporting success: `.\mvnw.cmd test` (Windows) or
   `./mvnw test`.
 - Run `npm run build` after frontend changes. A passing dev server is not enough.
-- Current reference result: 97 tests, 0 failures.
+- Current reference result: 98 tests, 0 failures.
 
 ---
 
